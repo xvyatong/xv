@@ -42,17 +42,6 @@ const wanderEntries = publishedEntries().map((entry) => ({
         <button type="button" data-wander class="inline-flex items-center justify-center min-h-10 px-3 rounded-xl border border-[var(--color-line)] bg-white/70 text-sm text-[var(--color-jade-deep)]">
           随便逛逛
         </button>
-        <a
-          href="/donate/"
-          class:list={[
-            'inline-flex items-center justify-center min-h-10 px-3 rounded-xl text-sm no-underline whitespace-nowrap transition-colors',
-            'text-[var(--color-ink-soft)] hover:text-[var(--color-jade-deep)] hover:bg-white/50',
-            path.startsWith('/donate') &&
-              'text-[var(--color-jade-deep)] font-medium bg-[color-mix(in_oklab,var(--color-jade)_12%,white)]',
-          ]}
-        >
-          支持作者
-        </a>
       </nav>
     </div>
 
@@ -64,22 +53,9 @@ const wanderEntries = publishedEntries().map((entry) => ({
             {SITE.nameZh}
           </span>
         </a>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <a
-            href="/donate/"
-            class:list={[
-              'inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm no-underline whitespace-nowrap transition-colors',
-              'text-[var(--color-ink-soft)] hover:text-[var(--color-jade-deep)] hover:bg-white/50',
-              path.startsWith('/donate') &&
-                'text-[var(--color-jade-deep)] font-medium bg-[color-mix(in_oklab,var(--color-jade)_12%,white)]',
-            ]}
-          >
-            支持作者
-          </a>
-          <button type="button" data-wander class="inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl border border-[var(--color-line)] bg-white/80 text-sm text-[var(--color-jade-deep)]">
-            随便逛逛
-          </button>
-        </div>
+        <button type="button" data-wander class="inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl border border-[var(--color-line)] bg-white/80 text-sm text-[var(--color-jade-deep)]">
+          随便逛逛
+        </button>
       </div>
       <nav
         class="nav-scroll -mx-4 px-4 pb-2.5 flex items-stretch gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory"
