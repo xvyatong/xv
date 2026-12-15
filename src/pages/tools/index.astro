@@ -12,6 +12,11 @@ const entries = (await getCollection('tools')).sort(
 const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) =>
   a.localeCompare(b, 'zh-CN'),
 );
+const kindLabel: Record<string, string> = {
+  tool: '工具',
+  script: '脚本',
+  idea: '点子',
+};
 ---
 
 <BaseLayout title={`${vault.nameZh} · 新生活指南`} description={vault.blurb}>
@@ -30,7 +35,7 @@ const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) =>
           title={entry.data.name_zh}
           summary={entry.data.summary_zh}
           tags={entry.data.tags}
-          meta={`${entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
+          meta={`${kindLabel[entry.data.kind] ?? entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
         />
       ))
     }

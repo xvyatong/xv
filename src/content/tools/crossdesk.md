@@ -2,11 +2,11 @@
 vault: tools
 id: crossdesk
 slug: crossdesk
-name_zh: CrossDesk 跨平台远程桌面
+name_zh: CrossDesk 远程桌面
 name_en: CrossDesk
-summary_zh: 轻量开源远程桌面，支持电脑、浏览器、手机与终端互控，可自托管。
+summary_zh: 用电脑、手机或浏览器，远程操控另一台电脑；开源免费，可自己搭服务。
 kind: tool
-tags: [远程桌面, 跨平台, 开源, 远控]
+tags: [远程桌面, 跨平台, 开源, 免费]
 tag_source: manual
 artifacts:
   - type: docs-only
@@ -18,23 +18,40 @@ artifacts:
   - type: apk
     status: ready
     href: "https://github.com/kunkundi/crossdesk/releases"
-privacy: 可自托管信令与 TURN；官方客户端亦支持 Web 远控。远程桌面本身会访问被控端画面与输入，请仅在可信环境使用。
+privacy: 会看到对方屏幕并操作键鼠，只在信任的电脑之间用。也可以自己搭建连接服务。
 source:
-  note: GitHub 开源项目（GPL-3.0），官方站 crossdesk.cn
+  note: 开源项目，官网 crossdesk.cn
   url: "https://github.com/kunkundi/crossdesk"
 related: []
 updated: 2026-12-15
 ---
 
-CrossDesk 是一款轻量、跨平台的远程桌面软件：Windows / macOS / Linux 可作控制端或被控端，浏览器 Web 客户端、Android / iOS 原生端主要用于控制；另有终端 CLI 与 Agent / MCP 集成。
+![CrossDesk 标志](https://raw.githubusercontent.com/kunkundi/crossdesk/dev/docs/images/crossdesk-banner.svg)
 
-常用能力包括设备 ID 连接、局域网 IP 直连、DeskHub 桌面墙、文件互传、剪贴板与音视频会话；支持 P2P、TURN 中继与自托管。
+开源远程桌面软件。电脑、手机、浏览器都能连；Windows / macOS / Linux 可当「被控电脑」，也能当「控制端」。
 
-**下载与链接（均指向上游，本站不托管安装包）：**
+![桌面客户端界面](https://raw.githubusercontent.com/kunkundi/crossdesk/dev/docs/images/desktop-main-zh.png)
 
-- 源码与说明：[GitHub · kunkundi/crossdesk](https://github.com/kunkundi/crossdesk)
-- 安装包与 APK：在 [Releases](https://github.com/kunkundi/crossdesk/releases) 按系统选取（含 Windows `.exe`、Android `.apk` 等真实产物）
-- Web 客户端：[web.crossdesk.cn](https://web.crossdesk.cn/)
-- 官网：[crossdesk.cn](https://www.crossdesk.cn/)
+## 能干什么
 
-本条目只收录可核对的上游发布形态；不伪造本站 exe/apk 下载。
+- 远程看屏幕、键鼠操控
+- 传文件、复制文字
+- 多台电脑一起看（桌面墙）
+- 局域网用 IP 直连；也可用设备号远程连
+- 可选：自己搭连接服务
+
+## 怎么用
+
+1. 在被控电脑安装并打开 CrossDesk，记下设备号和密码  
+2. 在另一台设备打开客户端，或打开 [网页端](https://web.crossdesk.cn/)  
+3. 输入设备号与密码，点连接  
+
+更细的步骤见官方 [使用说明](https://github.com/kunkundi/crossdesk/blob/dev/docs/USER_GUIDE.md)。
+
+## 去哪下载
+
+安装包都在官方发布页，**本站不存、不提供安装文件**：
+
+- [按系统下载（含 Windows / Android 等）](https://github.com/kunkundi/crossdesk/releases)
+- [网页端（免装客户端）](https://web.crossdesk.cn/)
+- [官网](https://www.crossdesk.cn/) · [源码与文档](https://github.com/kunkundi/crossdesk)
