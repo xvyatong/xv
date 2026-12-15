@@ -57,15 +57,15 @@ const vaultHint = VAULTS.map((v) => v.nameZh).join(' / ');
 ---
 
 <BaseLayout title="搜索 · 新生活指南" description="搜索五仓条目">
-  <section class="mx-auto max-w-5xl px-5 pt-12 pb-8">
-    <h1 class="mt-0 mb-4 font-display text-4xl tracking-tight">搜索</h1>
+  <section class="page-pad pt-8 pb-6 sm:pt-12 sm:pb-8">
+    <h1 class="mt-0 mb-4 font-display text-3xl sm:text-4xl tracking-tight">搜索</h1>
     <SearchBox autofocus />
     <p class="mt-4 mb-0 text-sm text-[var(--color-ink-soft)]" data-search-status>
       可在 {vaultHint} 中检索标题、摘要与标签
     </p>
   </section>
 
-  <section class="mx-auto max-w-5xl px-5 pb-16 grid gap-3" data-search-results></section>
+  <section class="page-pad pb-12 sm:pb-16 grid gap-3" data-search-results></section>
 
   <script is:inline define:vars={{ index, vaultHint }}>
     const list = document.querySelector('[data-search-results]');
@@ -96,9 +96,9 @@ const vaultHint = VAULTS.map((v) => v.nameZh).join(' / ');
 
     function cardHtml(entry) {
       return `
-        <a href="${escapeHtml(entry.href)}" class="block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-5 py-4 hover:border-[var(--color-jade)] transition">
+        <a href="${escapeHtml(entry.href)}" class="block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-4 py-4 sm:px-5 hover:border-[var(--color-jade)] transition">
           <div class="text-xs uppercase tracking-[0.12em] text-[var(--color-ink-soft)]">${escapeHtml(entry.vaultName)}</div>
-          <div class="mt-1 font-display text-xl text-[var(--color-ink)]">${escapeHtml(entry.title)}</div>
+          <div class="mt-1 font-display text-lg sm:text-xl text-[var(--color-ink)] break-words">${escapeHtml(entry.title)}</div>
           <div class="mt-1 text-sm text-[var(--color-ink-soft)]">${escapeHtml(entry.summary)}</div>
         </a>`;
     }

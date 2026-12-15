@@ -8,11 +8,16 @@ const { tags } = Astro.props;
 
 {
   tags.length > 0 && (
-    <div class="flex flex-wrap gap-2" data-tag-filter role="group" aria-label="按标签筛选">
+    <div
+      class="tag-scroll -mx-4 px-4 sm:mx-0 sm:px-0 flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto overscroll-x-contain pb-1 sm:pb-0"
+      data-tag-filter
+      role="group"
+      aria-label="按标签筛选"
+    >
       <button
         type="button"
         data-tag="__all"
-        class="tag-chip is-active rounded-lg border border-[var(--color-line)] bg-white/60 px-3 py-1.5 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)]"
+        class="tag-chip is-active shrink-0 min-h-11 rounded-xl border border-[var(--color-line)] bg-white/60 px-3.5 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)] touch-manipulation"
       >
         全部
       </button>
@@ -20,7 +25,7 @@ const { tags } = Astro.props;
         <button
           type="button"
           data-tag={tag}
-          class="tag-chip rounded-lg border border-[var(--color-line)] bg-white/60 px-3 py-1.5 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)]"
+          class="tag-chip shrink-0 min-h-11 rounded-xl border border-[var(--color-line)] bg-white/60 px-3.5 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)] touch-manipulation"
         >
           {tag}
         </button>
@@ -30,6 +35,11 @@ const { tags } = Astro.props;
 }
 
 <style>
+  .tag-scroll {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
   .tag-chip.is-active {
     background: color-mix(in oklab, var(--color-jade) 14%, white);
     border-color: color-mix(in oklab, var(--color-jade) 45%, var(--color-line));

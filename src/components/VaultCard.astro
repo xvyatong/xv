@@ -13,15 +13,15 @@ const { href, nameZh, nameEn, blurb, delayClass = '' } = Astro.props;
 <a
   href={href}
   class:list={[
-    'vault-card reveal block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-5 py-6',
+    'vault-card reveal block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-4 py-5 sm:px-5 sm:py-6 min-h-[7.5rem]',
     delayClass,
   ]}
 >
   <div class="flex items-baseline justify-between gap-3">
-    <h2 class="font-display text-2xl tracking-tight text-[var(--color-ink)] m-0">
+    <h2 class="font-display text-xl sm:text-2xl tracking-tight text-[var(--color-ink)] m-0">
       {nameZh}
     </h2>
-    <span class="text-xs tracking-[0.12em] uppercase text-[var(--color-ink-soft)]">
+    <span class="shrink-0 text-[0.65rem] sm:text-xs tracking-[0.12em] uppercase text-[var(--color-ink-soft)]">
       {nameEn}
     </span>
   </div>

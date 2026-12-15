@@ -17,25 +17,25 @@ const { Content } = await render(entry);
 ---
 
 <BaseLayout title={`${entry.data.title_zh} · 需求仓`} description={entry.data.summary_zh}>
-  <article class="mx-auto max-w-3xl px-5 pt-12 pb-16">
+  <article class="page-pad-narrow pt-8 pb-12 sm:pt-12 sm:pb-16">
     <p class="m-0 text-sm">
-      <a href="/demands/" class="text-[var(--color-jade-deep)] no-underline hover:underline">需求仓</a>
+      <a href="/demands/" class="inline-flex items-center min-h-11 text-[var(--color-jade-deep)] no-underline hover:underline">需求仓</a>
       <span class="text-[var(--color-ink-soft)]"> / </span>
     </p>
     <div class="mt-3 mb-4 flex flex-wrap items-center gap-3">
       <span class="inline-flex size-9 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--color-jade)_14%,white)] text-sm font-medium text-[var(--color-jade-deep)]">
         #{rank}
       </span>
-      <h1 class="m-0 font-display text-4xl tracking-tight">{entry.data.title_zh}</h1>
+      <h1 class="m-0 font-display text-3xl sm:text-4xl tracking-tight break-words min-w-0">{entry.data.title_zh}</h1>
     </div>
-    <p class="mt-0 mb-6 text-lg leading-relaxed text-[var(--color-ink-soft)]">
+    <p class="mt-0 mb-6 text-base sm:text-lg leading-relaxed text-[var(--color-ink-soft)]">
       {entry.data.summary_zh}
     </p>
 
     <div class="mb-6 flex flex-wrap items-center gap-3">
       <button
         type="button"
-        class="like-btn rounded-xl border border-[var(--color-line)] bg-white/80 px-4 py-2 text-sm"
+        class="like-btn rounded-xl border border-[var(--color-line)] bg-white/80 px-4 text-sm"
         data-like-id={entry.data.id}
         data-seed-heat={entry.data.heat}
         aria-pressed="false"

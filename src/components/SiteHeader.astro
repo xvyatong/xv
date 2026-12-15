@@ -4,30 +4,78 @@ import { SITE, VAULTS } from '../lib/vaults';
 const path = Astro.url.pathname;
 ---
 
-<header class="w-full border-b border-[var(--color-line)]/80 backdrop-blur-sm bg-[color-mix(in_oklab,var(--color-paper)_72%,transparent)]">
-  <div class="mx-auto max-w-5xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-    <a href="/" class="group no-underline">
-      <span class="font-display text-lg tracking-tight text-[var(--color-ink)] group-hover:text-[var(--color-jade-deep)] transition-colors">
-        {SITE.nameZh}
-      </span>
-      <span class="ml-2 text-xs tracking-[0.08em] uppercase text-[var(--color-ink-soft)]">
-        {SITE.nameEn}
-      </span>
-    </a>
-    <nav class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink-soft)]" aria-label="主导航">
-      {
-        VAULTS.map((vault) => (
-          <a
-            href={vault.href}
-            class:list={[
-              'no-underline hover:text-[var(--color-jade-deep)] transition-colors',
-              path.startsWith(vault.href) && 'text-[var(--color-jade-deep)] font-medium',
-            ]}
-          >
-            {vault.nameZh}
-          </a>
-        ))
-      }
-    </nav>
+<header
+  class="sticky top-0 z-40 w-full border-b border-[var(--color-line)]/80 backdrop-blur-md bg-[color-mix(in_oklab,var(--color-paper)_82%,transparent)] pt-[env(safe-area-inset-top)]"
+>
+  <div class="mx-auto max-w-5xl px-4 sm:px-5">
+    {/* Desktop: single row */}
+    <div class="hidden md:flex md:items-center md:justify-between md:gap-4 md:py-3">
+      <a href="/" class="group min-h-11 inline-flex items-center no-underline shrink-0">
+        <span class="font-display text-lg tracking-tight text-[var(--color-ink)] group-hover:text-[var(--color-jade-deep)] transition-colors">
+          {SITE.nameZh}
+        </span>
+        <span class="ml-2 text-xs tracking-[0.08em] uppercase text-[var(--color-ink-soft)]">
+          {SITE.nameEn}
+        </span>
+      </a>
+      <nav class="flex flex-wrap items-center justify-end gap-1" aria-label="主导航">
+        {
+          VAULTS.map((vault) => (
+            <a
+              href={vault.href}
+              class:list={[
+                'inline-flex items-center justify-center min-h-10 px-3 rounded-xl text-sm no-underline whitespace-nowrap transition-colors',
+                'text-[var(--color-ink-soft)] hover:text-[var(--color-jade-deep)] hover:bg-white/50',
+                path.startsWith(vault.href) &&
+                  'text-[var(--color-jade-deep)] font-medium bg-[color-mix(in_oklab,var(--color-jade)_12%,white)]',
+              ]}
+            >
+              {vault.nameZh}
+            </a>
+          ))
+        }
+      </nav>
+    </div>
+
+    {/* Mobile: brand + scrollable vault row */}
+    <div class="md:hidden">
+      <div class="flex items-center py-2.5">
+        <a href="/" class="group min-h-11 inline-flex items-center no-underline" aria-label={`${SITE.nameZh} / ${SITE.nameEn}`}>
+          <span class="font-display text-base tracking-tight text-[var(--color-ink)] group-hover:text-[var(--color-jade-deep)] transition-colors">
+            {SITE.nameZh}
+          </span>
+        </a>
+      </div>
+      <nav
+        class="nav-scroll -mx-4 px-4 pb-2.5 flex items-stretch gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory"
+        aria-label="主导航"
+      >
+        {
+          VAULTS.map((vault) => (
+            <a
+              href={vault.href}
+              class:list={[
+                'snap-start shrink-0 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm no-underline whitespace-nowrap transition-colors',
+                'text-[var(--color-ink-soft)] hover:text-[var(--color-jade-deep)] hover:bg-white/50',
+                path.startsWith(vault.href) &&
+                  'text-[var(--color-jade-deep)] font-medium bg-[color-mix(in_oklab,var(--color-jade)_12%,white)]',
+              ]}
+            >
+              {vault.nameZh}
+            </a>
+          ))
+        }
+      </nav>
+    </div>
   </div>
 </header>
+
+<style>
+  .nav-scroll {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .nav-scroll::-webkit-scrollbar {
+    display: none;
+  }
+</style>
