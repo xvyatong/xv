@@ -1,53 +1,49 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { DONATE_EMPTY, readDonate } from '../../../shared/donate.mjs';
+import { DONATE_PLACEHOLDER, readDonate } from '../../../shared/donate.mjs';
 
 const donate = readDonate();
 ---
 
-<BaseLayout title="捐赠 · 新生活指南" description="自愿支持新生活指南。金额以后可以自选。">
+<BaseLayout title="捐赠 · 新生活指南" description="通过爱发电、Sponsors、Ko-fi、微信赞赏码或支付宝打赏自愿支持。">
   <article class="page-pad-narrow pt-8 pb-12 sm:pt-14 sm:pb-16">
     <p class="m-0 text-xs sm:text-sm tracking-[0.14em] uppercase text-[var(--color-ink-soft)]">Donate</p>
     <h1 class="mt-3 mb-0 font-display text-3xl sm:text-4xl tracking-tight">捐赠</h1>
     <p class="mt-4 mb-0 text-base leading-relaxed text-[var(--color-ink)]">
-      新生活指南永久免费，也不用注册。如果你觉得有用，可以用一笔自愿的支持，帮这个站点继续更新。
+      新生活指南永久免费，也不用注册。想支持的话，用下面这些现成平台就好。
     </p>
     <p class="mt-3 mb-0 text-base leading-relaxed text-[var(--color-ink-soft)]">
-      金额以后可以自选。这一版先不填金额，也不在站内收款。
+      金额在对应平台上自选。本站不另做收款，也不保存支付账号或图片。
     </p>
 
-    <section class="mt-8 rounded-2xl border border-[var(--color-line)] bg-white/70 px-4 py-5 sm:px-6" aria-label="收款方式">
-      <h2 class="m-0 font-display text-xl">收款方式</h2>
+    <ul class="mt-8 m-0 p-0 list-none rounded-2xl border border-[var(--color-line)] bg-white/70" aria-label="捐赠渠道">
       {
-        donate.configured ? (
-          <div class="mt-4 flex flex-col items-start gap-4">
-            {donate.payUrl && (
+        donate.channels.map((channel) => (
+          <li class="flex flex-col gap-3 border-b border-[var(--color-line)] px-4 py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <h2 class="m-0 text-base font-medium">{channel.name}</h2>
+            {channel.image ? (
+              <img
+                src={channel.image}
+                alt={`${channel.name}二维码`}
+                width="180"
+                height="180"
+                class="w-44 max-w-full rounded-xl border border-[var(--color-line)] bg-white"
+              />
+            ) : channel.href ? (
               <a
-                href={donate.payUrl}
+                href={channel.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-[var(--color-jade)] text-white no-underline"
+                class="inline-flex items-center min-h-11 text-[var(--color-jade-deep)]"
               >
-                打开支付链接
+                前往
               </a>
+            ) : (
+              <span class="text-[var(--color-ink-soft)]">{DONATE_PLACEHOLDER}</span>
             )}
-            {donate.qrUrl && (
-              <img
-                src={donate.qrUrl}
-                alt="收款二维码"
-                width="240"
-                height="240"
-                class="w-60 max-w-full rounded-xl border border-[var(--color-line)] bg-white"
-              />
-            )}
-          </div>
-        ) : (
-          <p class="mt-4 mb-0 text-base text-[var(--color-ink)]">{DONATE_EMPTY}</p>
-        )
+          </li>
+        ))
       }
-      <p class="mt-4 mb-0 text-sm leading-relaxed text-[var(--color-ink-soft)]">
-        这里只放一条外部支付链接，或一张外链的收款二维码。本站不代收，也不保存支付账号。
-      </p>
-    </section>
+    </ul>
   </article>
 </BaseLayout>
