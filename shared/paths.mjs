@@ -35,12 +35,6 @@ export function likesFile() {
     : path.join(repoRoot, 'data', 'likes.json');
 }
 
-export function donateFile() {
-  return process.env.NLG_DONATE_PATH
-    ? path.resolve(process.env.NLG_DONATE_PATH)
-    : path.join(repoRoot, 'data', 'donate.json');
-}
-
 export function auditFile() {
   return process.env.NLG_AUDIT_PATH
     ? path.resolve(process.env.NLG_AUDIT_PATH)

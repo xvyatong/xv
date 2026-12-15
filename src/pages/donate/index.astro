@@ -1,49 +1,24 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { DONATE_PLACEHOLDER, readDonate } from '../../../shared/donate.mjs';
-
-const donate = readDonate();
 ---
 
-<BaseLayout title="捐赠 · 新生活指南" description="通过爱发电、Sponsors、Ko-fi、微信赞赏码或支付宝打赏自愿支持。">
+<BaseLayout title="支持作者 · 新生活指南" description="用微信赞赏码支持新生活指南。金额在微信里自选。">
   <article class="page-pad-narrow pt-8 pb-12 sm:pt-14 sm:pb-16">
-    <p class="m-0 text-xs sm:text-sm tracking-[0.14em] uppercase text-[var(--color-ink-soft)]">Donate</p>
-    <h1 class="mt-3 mb-0 font-display text-3xl sm:text-4xl tracking-tight">捐赠</h1>
+    <h1 class="mt-0 mb-0 font-display text-3xl sm:text-4xl tracking-tight">支持作者</h1>
     <p class="mt-4 mb-0 text-base leading-relaxed text-[var(--color-ink)]">
-      新生活指南永久免费，也不用注册。想支持的话，用下面这些现成平台就好。
+      新生活指南永久免费，也不用注册。如果想支持，用微信扫下面的赞赏码就好。
     </p>
     <p class="mt-3 mb-0 text-base leading-relaxed text-[var(--color-ink-soft)]">
-      金额在对应平台上自选。本站不另做收款，也不保存支付账号或图片。
+      金额在微信里自选。
     </p>
-
-    <ul class="mt-8 m-0 p-0 list-none rounded-2xl border border-[var(--color-line)] bg-white/70" aria-label="捐赠渠道">
-      {
-        donate.channels.map((channel) => (
-          <li class="flex flex-col gap-3 border-b border-[var(--color-line)] px-4 py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <h2 class="m-0 text-base font-medium">{channel.name}</h2>
-            {channel.image ? (
-              <img
-                src={channel.image}
-                alt={`${channel.name}二维码`}
-                width="180"
-                height="180"
-                class="w-44 max-w-full rounded-xl border border-[var(--color-line)] bg-white"
-              />
-            ) : channel.href ? (
-              <a
-                href={channel.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center min-h-11 text-[var(--color-jade-deep)]"
-              >
-                前往
-              </a>
-            ) : (
-              <span class="text-[var(--color-ink-soft)]">{DONATE_PLACEHOLDER}</span>
-            )}
-          </li>
-        ))
-      }
-    </ul>
+    <figure class="mt-8 m-0">
+      <img
+        src="/wechat-tip.png"
+        alt="许雅彤 的赞赏码"
+        width="895"
+        height="895"
+        class="mx-auto w-full max-w-md rounded-2xl border border-[var(--color-line)] bg-white"
+      />
+    </figure>
   </article>
 </BaseLayout>
