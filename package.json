@@ -15,12 +15,15 @@
     "astro": "astro",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
+    "crawler:import": "node scripts/import-crawler.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/node": "^11.2.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.1",
+    "ipaddr.js": "^2.5.0",
+    "saxes": "^6.0.0",
     "tailwindcss": "^4.3.5"
   }
 }

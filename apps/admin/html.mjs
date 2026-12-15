@@ -38,11 +38,15 @@ const ADMIN_CSS = `
   .login { width: min(28rem, calc(100% - 2rem)); margin: 8vh auto; }
 `;
 
-export function page({ title, body, session, previewCss = false }) {
+export function page({
+  title, body, session, previewCss = false, styles = '',
+  footer = '口令 + 会话只是这一版。后面换成 Passkey。这里写入共享内容 JSON；访客站只读，点赞不写进条目。',
+}) {
   const nav = session
     ? `<header>
         <a href="/">全部条目</a>
         <a href="/edit">新条目</a>
+        <a href="/crawler">爬虫工作台</a>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}" />
           <button type="submit">退出</button>
@@ -60,12 +64,12 @@ export function page({ title, body, session, previewCss = false }) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@560&display=swap" rel="stylesheet" />
   ${previewCss ? '<link rel="stylesheet" href="/assets/vault.css" />' : ''}
-  <style>${ADMIN_CSS}</style>
+  <style>${ADMIN_CSS}${styles}</style>
 </head>
 <body>
   ${nav}
   <main>${body}</main>
-  <p class="foot">口令 + 会话只是这一版。后面换成 Passkey。这里写入共享内容 JSON；访客站只读，点赞不写进条目。</p>
+  <p class="foot">${escapeHtml(footer)}</p>
 </body>
 </html>`;
 }
@@ -206,21 +210,22 @@ export function previewPage(entry, session, peerIds = []) {
   });
 }
 
-function field(name, label, value, extra = '') {
+export function field(name, label, value, extra = '') {
   return `<label>${escapeHtml(label)}<input name="${escapeHtml(name)}" value="${escapeHtml(value || '')}" ${extra} /></label>`;
 }
 
-function area(name, label, value, rows) {
+export function area(name, label, value, rows) {
   return `<label>${escapeHtml(label)}<textarea name="${escapeHtml(name)}" rows="${rows}">${escapeHtml(value || '')}</textarea></label>`;
 }
 
-function select(name, label, options, current) {
+export function select(name, label, options, current) {
   const html = options
     .map(([id, text]) => `<option value="${escapeHtml(id)}"${id === current ? ' selected' : ''}>${escapeHtml(text)}</option>`)
     .join('');
-  return `<label>${escapeHtml(label)}<select name="${escapeHtml(name)}">${html}</select></label>`;
+  const id = `select-${escapeHtml(name)}`;
+  return `<label for="${id}">${escapeHtml(label)}<select id="${id}" name="${escapeHtml(name)}">${html}</select></label>`;
 }
 
-function kindOptions(vault) {
-  return (KINDS[vault] || KINDS.tools).map((item) => [item.id, item.label]);
+export function kindOptions(vault) {
+  return (Object.hasOwn(KINDS, vault) ? KINDS[vault] : KINDS.tools).map((item) => [item.id, item.label]);
 }

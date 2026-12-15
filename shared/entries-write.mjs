@@ -6,6 +6,7 @@ import {
   ARTIFACT_STATUSES,
   ARTIFACT_TYPES,
   DEMAND_STATUSES,
+  entryTitleField,
   KINDS,
   PUBLISH_STATUSES,
   VAULT_IDS,
@@ -39,11 +40,8 @@ export function validateEntry(input, { existingIds = [] } = {}) {
   if (vault && KINDS[vault] && !KINDS[vault].some((item) => item.id === kind)) {
     errors.push('这一仓的种类不对。');
   }
-  if (vault === 'demands') {
-    if (!titleZh) errors.push('需求仓要填中文标题。');
-  } else if (!nameZh) {
-    errors.push('要填中文名。');
-  }
+  const titles = { name_zh: nameZh, title_zh: titleZh };
+  if (!titles[entryTitleField(vault)]) errors.push(vault === 'demands' ? '需求仓要填中文标题。' : '要填中文名。');
   if (!summary) errors.push('要填一句白话摘要。');
   if (summary.length > 500) errors.push('摘要请控制在 500 字以内。');
   if (nameZh.length > 80 || titleZh.length > 80) errors.push('标题请控制在 80 字以内。');

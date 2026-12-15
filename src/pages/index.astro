@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import AdminDebugLink from '../components/AdminDebugLink.astro';
 import SearchBox from '../components/SearchBox.astro';
 import VaultCard from '../components/VaultCard.astro';
 import { SITE, VAULTS } from '../lib/vaults';
@@ -49,4 +50,5 @@ import { SITE, VAULTS } from '../lib/vaults';
       }
     </div>
   </section>
+  <AdminDebugLink />
 </BaseLayout>
