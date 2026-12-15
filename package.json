@@ -8,11 +8,17 @@
   },
   "scripts": {
     "dev": "astro dev",
+    "dev:likes": "node server/likes.mjs",
+    "dev:admin": "node apps/admin/server.mjs",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@astrojs/node": "^11.2.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.1",
     "tailwindcss": "^4.3.5"

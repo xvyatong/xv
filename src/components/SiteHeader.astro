@@ -1,7 +1,12 @@
 ---
 import { SITE, VAULTS } from '../lib/vaults';
+import { displayTitle, entryHref, publishedEntries } from '../lib/content';
 
 const path = Astro.url.pathname;
+const wanderEntries = publishedEntries().map((entry) => ({
+  href: entryHref(entry),
+  title: displayTitle(entry),
+}));
 ---
 
 <header
@@ -29,22 +34,28 @@ const path = Astro.url.pathname;
                 path.startsWith(vault.href) &&
                   'text-[var(--color-jade-deep)] font-medium bg-[color-mix(in_oklab,var(--color-jade)_12%,white)]',
               ]}
-            >
+              >
               {vault.nameZh}
             </a>
           ))
         }
+        <button type="button" data-wander class="inline-flex items-center justify-center min-h-10 px-3 rounded-xl border border-[var(--color-line)] bg-white/70 text-sm text-[var(--color-jade-deep)]">
+          随便逛逛
+        </button>
       </nav>
     </div>
 
     {/* Mobile: brand + scrollable vault row */}
     <div class="md:hidden">
-      <div class="flex items-center py-2.5">
+      <div class="flex items-center justify-between gap-3 py-2.5">
         <a href="/" class="group min-h-11 inline-flex items-center no-underline" aria-label={`${SITE.nameZh} / ${SITE.nameEn}`}>
           <span class="font-display text-base tracking-tight text-[var(--color-ink)] group-hover:text-[var(--color-jade-deep)] transition-colors">
             {SITE.nameZh}
           </span>
         </a>
+        <button type="button" data-wander class="inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl border border-[var(--color-line)] bg-white/80 text-sm text-[var(--color-jade-deep)]">
+          随便逛逛
+        </button>
       </div>
       <nav
         class="nav-scroll -mx-4 px-4 pb-2.5 flex items-stretch gap-1.5 overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory"
@@ -67,8 +78,50 @@ const path = Astro.url.pathname;
         }
       </nav>
     </div>
+    <p class="px-0 pb-2 text-sm text-[var(--color-ink-soft)]" data-wander-note hidden></p>
   </div>
 </header>
+
+<script define:vars={{ wanderEntries }}>
+  function showNote(btn, text) {
+    const local = btn.parentElement && btn.parentElement.querySelector('[data-wander-note]');
+    const note = local || document.querySelector('[data-wander-note]');
+    if (!note) return;
+    note.hidden = !text;
+    note.textContent = text;
+  }
+
+  function wander(btn) {
+    const list = wanderEntries;
+    if (!list.length) {
+      showNote(btn, '还没有已发布的条目。');
+      return;
+    }
+    const here = location.pathname;
+    const pool = list.filter((entry) => entry.href !== here);
+    if (!pool.length) {
+      showNote(btn, '目前只有这一条已发布。');
+      return;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    location.assign(pick.href);
+  }
+
+  function bindWander() {
+    document.querySelectorAll('[data-wander]').forEach((btn) => {
+      if (btn.dataset.wanderBound === '1') return;
+      btn.dataset.wanderBound = '1';
+      btn.addEventListener('click', () => wander(btn));
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindWander);
+  } else {
+    bindWander();
+  }
+  document.addEventListener('astro:page-load', bindWander);
+</script>
 
 <style>
   .nav-scroll {

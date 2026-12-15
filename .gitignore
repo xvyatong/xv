@@ -17,6 +17,12 @@ pnpm-debug.log*
 .env
 .env.production
 
+# runtime data: likes are not content, backups stay off the site
+data/likes.json
+data/audit.log
+data/*.tmp
+backups/
+
 # macOS-specific files
 .DS_Store
 

@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
+import LikeClient from '../components/LikeClient.astro';
 import { SITE } from '../lib/vaults';
 
 interface Props {
@@ -40,5 +41,6 @@ const {
       </main>
       <SiteFooter />
     </div>
+    <LikeClient />
   </body>
 </html>

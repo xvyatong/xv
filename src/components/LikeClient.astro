@@ -1,0 +1,98 @@
+<script>
+  type Counts = Record<string, number>;
+
+  function buttons() {
+    return [...document.querySelectorAll<HTMLButtonElement>('[data-like-id]')];
+  }
+
+  function applyCounts(counts: Counts, voted: Set<string>) {
+    for (const btn of buttons()) {
+      const id = btn.dataset.likeId;
+      if (!id) continue;
+      const heat = btn.querySelector('[data-like-heat]');
+      const label = btn.querySelector('[data-like-label]');
+      const liked = voted.has(id);
+      if (heat) heat.textContent = String(counts[id] ?? 0);
+      if (label) label.textContent = liked ? '已赞' : '赞';
+      btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+      btn.classList.toggle('is-liked', liked);
+      btn.disabled = liked;
+    }
+  }
+
+  function sortLists(counts: Counts) {
+    document.querySelectorAll<HTMLElement>('[data-rank-list]').forEach((list) => {
+      const cards = [...list.querySelectorAll<HTMLElement>(':scope > [data-entry-id]')];
+      cards.sort((a, b) => {
+        const diff = (counts[b.dataset.entryId || ''] || 0) - (counts[a.dataset.entryId || ''] || 0);
+        if (diff) return diff;
+        return String(b.dataset.updated || '').localeCompare(String(a.dataset.updated || ''));
+      });
+      cards.forEach((card, index) => {
+        list.appendChild(card);
+        const badge = card.querySelector<HTMLElement>('[data-rank-badge]');
+        if (!badge) return;
+        badge.hidden = false;
+        badge.textContent = String(index + 1);
+      });
+    });
+
+    document.querySelectorAll<HTMLElement>('[data-rank-peers]').forEach((badge) => {
+      const peers = (badge.dataset.rankPeers || '').split(',').filter(Boolean);
+      const id = badge.closest<HTMLElement>('[data-entry-id]')?.dataset.entryId;
+      if (!peers.length || !id) return;
+      const ranked = [...peers].sort(
+        (a, b) => (counts[b] || 0) - (counts[a] || 0) || a.localeCompare(b),
+      );
+      const rank = ranked.indexOf(id) + 1;
+      if (!rank) return;
+      badge.hidden = false;
+      badge.textContent = `#${rank}`;
+    });
+  }
+
+  async function refresh() {
+    const hasLikes = buttons().length > 0 || document.querySelector('[data-rank-list], [data-rank-peers]');
+    if (!hasLikes) return;
+    let payload: { counts?: Counts; voted?: string[] };
+    try {
+      const res = await fetch('/api/likes/', { headers: { accept: 'application/json' } });
+      if (!res.ok) throw new Error('status');
+      payload = await res.json();
+    } catch {
+      for (const btn of buttons()) btn.title = '点赞暂时连不上';
+      return;
+    }
+    const counts = payload.counts || {};
+    applyCounts(counts, new Set(payload.voted || []));
+    sortLists(counts);
+  }
+
+  function bind() {
+    for (const btn of buttons()) {
+      if (btn.dataset.likeBound === '1') continue;
+      btn.dataset.likeBound = '1';
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.likeId;
+        if (!id || btn.disabled) return;
+        const res = await fetch('/api/likes/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id }),
+        });
+        if (!res.ok) return;
+        btn.classList.remove('like-pop');
+        void btn.offsetWidth;
+        btn.classList.add('like-pop');
+        await refresh();
+      });
+    }
+  }
+
+  bind();
+  void refresh();
+  document.addEventListener('astro:page-load', () => {
+    bind();
+    void refresh();
+  });
+</script>
