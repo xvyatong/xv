@@ -223,7 +223,8 @@ export function select(name, label, options, current) {
     .map(([id, text]) => `<option value="${escapeHtml(id)}"${id === current ? ' selected' : ''}>${escapeHtml(text)}</option>`)
     .join('');
   const id = `select-${escapeHtml(name)}`;
-  return `<label for="${id}">${escapeHtml(label)}<select id="${id}" name="${escapeHtml(name)}">${html}</select></label>`;
+  return `<label for="${id}"><span id="${id}-label">${escapeHtml(label)}</span><select id="${id}"
+    aria-labelledby="${id}-label" name="${escapeHtml(name)}">${html}</select></label>`;
 }
 
 export function kindOptions(vault) {
