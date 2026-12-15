@@ -8,7 +8,7 @@ import {
   PUBLISH_STATUSES,
   VAULTS,
 } from '../../shared/vaults.mjs';
-import { renderCard, renderDetail } from '../../templates/index.mjs';
+import { renderDetail } from '../../templates/index.mjs';
 
 const ADMIN_CSS = `
   :root { color-scheme: light; --ink:#15241f; --soft:#3d524a; --line:rgba(21,36,31,.14); --jade:#145249; --paper:#f4f8f6; }
@@ -30,8 +30,6 @@ const ADMIN_CSS = `
   @media (min-width: 720px) { .split { grid-template-columns: 1fr 1fr; } }
   .error { background: #fff4f0; border: 1px solid #e7b2a4; border-radius: .8rem; padding: .8rem 1rem; }
   .banner { background: white; border: 1px solid var(--line); border-radius: .8rem; padding: .8rem 1rem; }
-  .admin-item { margin: 1rem 0 1.4rem; }
-  .admin-meta { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 0 0 .4rem; font-size: .9rem; }
   fieldset { border: 1px solid var(--line); border-radius: .9rem; padding: .9rem; }
   legend { padding: 0 .3rem; }
   .foot { color: var(--soft); font-size: .85rem; padding: 2rem 0 3rem; }
@@ -44,9 +42,8 @@ export function page({
 }) {
   const nav = session
     ? `<header>
-        <a href="/">全部条目</a>
-        <a href="/edit">新条目</a>
         <a href="/crawler">爬虫工作台</a>
+        <a href="/edit">新条目</a>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}" />
           <button type="submit">退出</button>
@@ -88,31 +85,6 @@ export function loginPage(error) {
         <button class="primary" type="submit">进入</button>
       </form>
     </section>`,
-  });
-}
-
-export function listPage(entries, session, vaultFilter) {
-  const filters = [`<a href="/">全部</a>`, ...VAULTS.map((vault) => `<a href="/?vault=${vault.id}">${escapeHtml(vault.nameZh)}</a>`)].join(' · ');
-  const shown = vaultFilter ? entries.filter((entry) => entry.vault === vaultFilter) : entries;
-  const cards = shown.length
-    ? shown
-        .map((entry) => {
-          const status = PUBLISH_STATUSES.find((item) => item.id === entry.status)?.label || entry.status;
-          return `<section class="admin-item">
-            <p class="admin-meta"><strong>${escapeHtml(status)}</strong> · <a href="/edit?id=${escapeHtml(entry.id)}">编辑</a> · <a href="/preview?id=${escapeHtml(entry.id)}">预览</a></p>
-            ${renderCard(entry, { preview: true, href: `/preview?id=${encodeURIComponent(entry.id)}` })}
-          </section>`;
-        })
-        .join('\n')
-    : '<p>这一边还没有条目。</p>';
-  return page({
-    title: '条目 · 新生活指南管理',
-    session,
-    previewCss: true,
-    body: `<h1>条目</h1>
-      <p class="banner">改模板文件会同时改变这里的卡片和访客站。草稿不会出现在访客站。</p>
-      <p>${filters}</p>
-      ${cards}`,
   });
 }
 

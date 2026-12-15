@@ -15,7 +15,6 @@
     "astro": "astro",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
-    "crawler:import": "node scripts/import-crawler.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

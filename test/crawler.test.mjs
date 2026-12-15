@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { ADAPTERS, collectSource, configuredFeedHosts, validateSource } from '../apps/admin/feed-adapters.mjs';
 import { fetchFeed, isPublicAddress } from '../apps/admin/feed-fetch.mjs';
 import { createAdminServer } from '../apps/admin/server.mjs';
-import { applyCrawlerExport, canonicalUrl } from '../shared/crawler-import.mjs';
+import { canonicalUrl } from '../shared/entry-duplicates.mjs';
 import { mockedFeed } from './fixtures/crawler-feeds.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -91,12 +91,13 @@ test('抓取仅连接核验过的公网 DNS；拒绝跨主机跳转、私网、�
     response(429, { 'retry-after': '120' }) }), (error) => /限流/.test(error.message) && error.retryAt > Date.now());
 });
 
-test('审阅并导入暂存工作区；保留旧条目、赞和草稿；构建仅公开选中的条目', async (t) => {
+test('已收录与新候选共用列表；收录写共享内容，构建只公开已收录条目', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nlg-crawl-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
   const file = path.join(dir, 'entries.json');
   const crawlerFile = path.join(dir, 'private', 'crawler.json');
+  const backups = path.join(dir, 'backups');
   const likes = path.join(dir, 'likes.json');
   const legacy = { id: 'existing', slug: 'existing', vault: 'tools', status: 'published', kind: 'tool',
     name_zh: '原来工具', summary_zh: '已发布工具。', tags: ['工具', '演示'],
@@ -106,10 +107,20 @@ test('审阅并导入暂存工作区；保留旧条目、赞和草稿；构建�
   fs.writeFileSync(file, content);
   fs.writeFileSync(likes, '{"counts":{"existing":18}}');
   let requests = 0;
+  let nextGithubBatch = false;
   const password = 'offline-test-password';
   const admin = createAdminServer({ password, secret: 'offline-only-secret-long', entriesFile: file,
-    crawlerFile, crawlerAllowedHosts: host, auditFile: path.join(dir, 'audit.log'),
-    crawlerTransport: (...args) => { requests++; return mockedFeed(...args); } });
+    crawlerFile, crawlerAllowedHosts: host, crawlerBackupDir: backups, auditFile: path.join(dir, 'audit.log'),
+    crawlerTransport: async (...args) => {
+      requests++;
+      const feed = await mockedFeed(...args);
+      if (nextGithubBatch && feed.url.hostname === 'api.github.com') {
+        feed.text = JSON.stringify({ items: [
+          { name: 'new-tool', html_url: 'https://github.com/nlg-demo/new-tool', stargazers_count: 21 },
+        ] });
+      }
+      return feed;
+    } });
   await new Promise((resolve) => admin.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => admin.close(resolve)));
   const base = `http://127.0.0.1:${admin.address().port}`;
@@ -125,7 +136,13 @@ test('审阅并导入暂存工作区；保留旧条目、赞和草稿；构建�
   }
   const auth = await submit('/login', { password });
   cookie = auth.headers.get('set-cookie').split(';')[0];
+  assert.equal((await get('/?vault=tools')).headers.get('location'), '/crawler?vault=tools');
+  const table = async (filters = '') => (await get(`/crawler${filters}`)).text();
+  const rows = (html) => (html.match(/<tbody[^>]*>[\s\S]*?<\/tbody>/)?.[0].match(/<tr role="row">/g) || []).length;
   const landing = await (await get('/crawler')).text();
+  assert.equal(rows(landing), 2);
+  assert.match(landing, /原来工具/);
+  assert.match(landing, /已收录/);
   const csrf = /name="csrf" value="([^"]+)"/.exec(landing)[1];
   assert.equal((await submit('/crawler/sources', { ...source('github'), csrf: 'wrong' })).status, 403);
   for (const config of [source('github'), source('itch'), source('youtube'), source('apple'), source('rss'),
@@ -137,26 +154,54 @@ test('审阅并导入暂存工作区；保留旧条目、赞和草稿；构建�
   assert.equal((await submit('/crawler/run', { id: 'all', csrf })).status, 303);
   assert.equal(requests, 6, '不得在冷却期内重复请求');
   assert.equal(fs.statSync(crawlerFile).mode & 0o777, 0o600);
-  const review = await (await get('/crawler')).text();
+  const review = await table();
+  assert.equal(rows(review), 10, '2 条原有数据 + 8 条不重复的候选');
   assert.match(review, /无热度数据/);
   assert.match(review, /1,842 星标/);
   assert.match(review, /上游限流/);
-  assert.match(review, /重复网址：原来工具/);
+  assert.match(review, /跳过 1 条重复/);
+  assert.doesNotMatch(review, /<strong>CrossDesk<\/strong>/);
   assert.match(review, /&lt;em&gt;来源标题&lt;\/em&gt;/);
   assert.doesNotMatch(review, /<em>来源标题<\/em>/);
-  const narrowed = await (await get('/crawler?vault=entertainment&q=月球')).text();
+  const narrowed = await table('?vault=entertainment&q=月球');
   assert.match(narrowed, /月球邮差/);
   assert.doesNotMatch(narrowed, /focus-desk/);
   const state = JSON.parse(fs.readFileSync(crawlerFile, 'utf8'));
-  const saved = state.batches[state.sources.find(({ adapter }) => adapter === 'github').id].items[0];
-  const moon = state.batches[state.sources.find(({ adapter }) => adapter === 'itch').id].items[0];
-  assert.equal((await submit('/crawler/export', { csrf, selection: saved.id })).status, 400);
+  const github = state.sources.find(({ adapter }) => adapter === 'github');
+  const [saved] = state.batches[github.id].items;
+  const [moon, wind] = state.batches[state.sources.find(({ adapter }) => adapter === 'itch').id].items;
+  assert.equal(rows(await table(`?source=${github.id}`)), 2);
+  assert.equal((await submit('/crawler/export', { csrf })).status, 404);
+  assert.doesNotMatch(review, /导出所选条目/);
+  nextGithubBatch = true;
+  delete state.limits[github.url]; // emulate cooldown expiry without waiting
+  fs.writeFileSync(crawlerFile, JSON.stringify(state));
+  assert.equal((await submit('/crawler/run?vault=tools', { csrf, id: github.id })).headers.get('location'), '/crawler?vault=tools');
+  assert.equal(rows(await table()), 11);
+  assert.match(await table('?status=pending'), /new-tool/);
+  assert.match(await table('?status=pending'), /focus-desk/, '原候选不会被下一批抓取替换');
+
+  const adminUrl = 'https://admin.new-living-guide.example/crawler';
+  function build(flag) {
+    const out = path.join(dir, `dist-${flag}`);
+    const built = spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build', '--outDir', out], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, NLG_ENTRIES_PATH: file, NLG_LIKES_PATH: likes,
+        PUBLIC_NLG_ADMIN_DEBUG: flag, PUBLIC_NLG_ADMIN_URL: adminUrl, ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+    assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
+    const client = path.join(out, 'client');
+    const read = (page) => fs.readFileSync(path.join(client, page, 'index.html'), 'utf8');
+    assert.equal(fs.existsSync(path.join(client, 'crawler')), false);
+    assert.equal(read('').includes(adminUrl), flag === '1');
+    return { client, read };
+  }
   const form = (candidate, edits) => ({
     csrf, id: candidate.id, slug: 'offline-feature', title: '专注桌面计时器',
     summary_zh: '用一个小钟专注十分钟。', tags: '计时,专注', vault: 'tools', kind: 'tool', ...edits,
   });
   assert.equal((await submit('/crawler/candidate', form(saved, { kind: 'music' }))).status, 400);
   assert.equal((await submit('/crawler/candidate', form(saved, { tags: '一个标签' }))).status, 400);
+  const staged = [];
   for (const [candidate, edits] of [[saved, {}], [moon, {
     vault: 'demands', kind: 'feature', slug: 'offline-moon', title: '想找一款月球小游戏', tags: '需求,游戏',
   }]]) {
@@ -166,42 +211,47 @@ test('审阅并导入暂存工作区；保留旧条目、赞和草稿；构建�
     assert.match(preview, new RegExp(`data-vault-template="${edits.vault || 'tools'}"`));
     const rev = /name="rev" value="([^"]+)"/.exec(preview)[1];
     assert.equal((await submit('/crawler/candidate', { csrf, id: candidate.id, rev: 'old', action: 'approve' })).status, 400);
-    assert.equal((await submit('/crawler/candidate', { csrf, id: candidate.id, rev, action: 'approve' })).status, 303);
+    staged.push({ csrf, id: candidate.id, rev, action: 'approve' });
   }
-  const exportResult = await submit('/crawler/export', [
-    ['csrf', csrf], ['selection', saved.id], ['selection', moon.id],
-  ]);
-  assert.match(exportResult.headers.get('content-disposition'), /attachment/);
-  const payload = await exportResult.json();
-  assert.deepEqual(payload.entries.map(({ id }) => id), ['offline-feature', 'offline-moon']);
-  assert.equal(fs.readFileSync(file, 'utf8'), content, '管理站导出不能写内容或赞');
-  const staged = applyCrawlerExport(file, payload, path.join(dir, 'backups'));
-  assert.equal(fs.readFileSync(staged.backup, 'utf8'), content);
+  assert.equal((await submit('/crawler/candidate', { csrf, id: wind.id, action: 'reject' })).status, 303);
+  assert.match(await table('?status=rejected'), /微风棋局/);
+  assert.doesNotMatch(await table('?status=pending'), /微风棋局/);
+  assert.equal((await submit('/crawler/candidate', { csrf, id: wind.id, action: 'reopen' })).status, 303);
+  assert.match(await table('?status=pending'), /微风棋局/);
+  assert.equal((await submit('/crawler/candidate', { csrf, id: wind.id, action: 'reject' })).status, 303);
+  assert.equal(fs.readFileSync(file, 'utf8'), content, '抓取、预览和驳回都不改公开数据');
+  const before = build('0');
+  assert.match(before.read('tools'), /原来工具/);
+  assert.doesNotMatch(before.read('tools'), /私有草稿|专注桌面计时器/);
+  assert.equal(fs.existsSync(path.join(before.client, 'tools/offline-feature')), false);
+
+  for (const approval of staged) {
+    assert.equal((await submit('/crawler/candidate', { ...approval, csrf: 'wrong' })).status, 403);
+    assert.equal((await submit('/crawler/candidate', approval)).status, 303);
+    assert.equal((await submit('/crawler/candidate', approval)).status, 409);
+  }
+  assert.equal(rows(await table()), 11, '确认收录只改变原行状态，不新增一行');
+  const publishedRows = await table(`?source=${github.id}&status=published&vault=tools`);
+  assert.equal(rows(publishedRows), 1);
+  assert.match(publishedRows, /专注桌面计时器/);
+  assert.doesNotMatch(await table('?status=pending'), /专注桌面计时器/);
+  const snapshots = fs.readdirSync(backups).map((name) => fs.readFileSync(path.join(backups, name, 'entries.json'), 'utf8'));
+  assert.equal(snapshots.length, 2);
+  assert.ok(snapshots.includes(content));
   const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(stored.slice(0, 2), [legacy, draft]);
+  assert.deepEqual(stored.slice(2).map(({ id, status }) => [id, status]), [
+    ['offline-feature', 'published'], ['offline-moon', 'published'],
+  ]);
   assert.equal(stored[3].origin, 'crawler');
   assert.equal(stored[3].title_zh, '想找一款月球小游戏');
   assert.equal(fs.readFileSync(likes, 'utf8'), '{"counts":{"existing":18}}');
-  assert.throws(() => applyCrawlerExport(file, payload, path.join(dir, 'backups')), /重复/);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), stored, '重复导入不得产生部分写入');
-  assert.equal((await submit('/crawler/export', { csrf, selection: saved.id })).status, 400);
   assert.equal(canonicalUrl('https://youtu.be/abcdefghijk?utm_source=a'), canonicalUrl('https://www.youtube.com/watch?v=abcdefghijk'));
 
-  const adminUrl = 'https://admin.new-living-guide.example/crawler';
-  for (const flag of ['0', '1']) {
-    const out = path.join(dir, `dist-${flag}`);
-    const built = spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build', '--outDir', out], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, NLG_ENTRIES_PATH: file, NLG_LIKES_PATH: likes,
-        PUBLIC_NLG_ADMIN_DEBUG: flag, PUBLIC_NLG_ADMIN_URL: adminUrl, ASTRO_TELEMETRY_DISABLED: '1' },
-    });
-    assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
-    const client = path.join(out, 'client');
-    const read = (page) => fs.readFileSync(path.join(client, page, 'index.html'), 'utf8');
-    assert.match(read('tools/offline-feature'), /专注桌面计时器/);
-    assert.match(read('tools'), /原来工具/);
-    assert.match(read('demands/offline-moon'), /nlg-demo\.itch\.io\/moon-post/);
-    assert.doesNotMatch(read('tools'), /私有草稿|note-canvas/);
-    assert.equal(fs.existsSync(path.join(client, 'crawler')), false);
-    assert.equal(read('').includes(adminUrl), flag === '1');
-  }
+  const after = build('1');
+  assert.match(after.read('tools/offline-feature'), /专注桌面计时器/);
+  assert.match(after.read('tools'), /原来工具/);
+  assert.match(after.read('demands/offline-moon'), /nlg-demo\.itch\.io\/moon-post/);
+  assert.doesNotMatch(after.read('tools'), /私有草稿|note-canvas|new-tool/);
+  assert.doesNotMatch(after.read('entertainment'), /微风棋局/);
 });

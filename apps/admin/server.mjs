@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createCrawler } from './crawler.mjs';
-import { editPage, listPage, loginPage, page, previewPage } from './html.mjs';
+import { editPage, loginPage, page, previewPage } from './html.mjs';
 import { readEntries } from '../../shared/entries.mjs';
 import { saveEntry } from '../../shared/entries-write.mjs';
 import { auditFile, entriesFile, likesFile, repoRoot, templatesDir } from '../../shared/paths.mjs';
@@ -29,7 +29,7 @@ export function createAdminServer(opts = {}) {
       ['public', 'dist', 'src'].some((dir) => stateFile.startsWith(`${path.join(repoRoot, dir)}${path.sep}`))) {
     throw new Error('爬虫数据必须与内容、点赞、审计和公开站目录分开。');
   }
-  const crawler = createCrawler({ stateFile, entriesFile: file, transport: opts.crawlerTransport,
+  const crawler = createCrawler({ stateFile, entriesFile: file, backupDir: opts.crawlerBackupDir, transport: opts.crawlerTransport,
     allowedHosts: opts.crawlerAllowedHosts ?? process.env.NLG_CRAWLER_ALLOWED_HOSTS });
 
   return http.createServer(async (req, res) => {
@@ -56,7 +56,7 @@ export function createAdminServer(opts = {}) {
         return;
       }
       if (url.pathname === '/crawler' || url.pathname.startsWith('/crawler/')) {
-        const form = req.method === 'POST' ? await readForm(req, true) : null;
+        const form = req.method === 'POST' ? await readForm(req) : null;
         if (form && !safeEqual(form.csrf || '', session.csrf)) {
           sendHtml(res, 403, page({ title: '拒绝', session, body: '<p>会话已失效，请重新登录。</p>' }));
           return;
@@ -66,15 +66,7 @@ export function createAdminServer(opts = {}) {
           audit: (event, detail = '') => audit(auditPath, event, `${clientIp(req)} ${detail}`),
         });
         if (result.location) redirect(res, result.location);
-        else if (result.download) {
-          res.writeHead(200, {
-            'content-type': 'application/json; charset=utf-8',
-            'content-disposition': 'attachment; filename="nlg-crawler-additions.json"',
-            'cache-control': 'no-store',
-            'x-content-type-options': 'nosniff',
-          });
-          res.end(result.download);
-        } else sendHtml(res, result.status || 200, result.html);
+        else sendHtml(res, result.status || 200, result.html);
         return;
       }
       if (url.pathname === '/logout' && req.method === 'POST') {
@@ -88,8 +80,7 @@ export function createAdminServer(opts = {}) {
         return;
       }
       if (url.pathname === '/' && req.method === 'GET') {
-        const vault = url.searchParams.get('vault') || '';
-        sendHtml(res, 200, listPage(readEntries(file), session, SLUG.test(vault) ? vault : ''));
+        redirect(res, `/crawler${url.search}`);
         return;
       }
       if (url.pathname === '/edit' && req.method === 'GET') {
@@ -327,7 +318,7 @@ function audit(file, event, detail) {
   }
 }
 
-function readForm(req, includeSelection = false) {
+function readForm(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -344,9 +335,7 @@ function readForm(req, includeSelection = false) {
     });
     req.on('end', () => {
       const params = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-      const form = Object.fromEntries(params);
-      if (includeSelection) form.selection = params.getAll('selection');
-      resolve(form);
+      resolve(Object.fromEntries(params));
     });
     req.on('error', reject);
   });

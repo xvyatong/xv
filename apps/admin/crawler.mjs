@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readEntries } from '../../shared/entries.mjs';
-import { validateEntry } from '../../shared/entries-write.mjs';
-import { atomicWrite, canonicalUrl, duplicateEntries, EXPORT_FORMAT, MAX_EXPORT, mergeCrawlerExport } from '../../shared/crawler-import.mjs';
+import { displayTitle, readEntries } from '../../shared/entries.mjs';
+import { saveEntry, validateEntry } from '../../shared/entries-write.mjs';
+import { atomicWrite } from '../../shared/atomic-write.mjs';
+import { canonicalUrl, duplicateEntries } from '../../shared/entry-duplicates.mjs';
+import { isHttpUrl } from '../../shared/html.mjs';
+import { publicUrl } from '../../shared/public-url.mjs';
 import { entryTitleField } from '../../shared/vaults.mjs';
 import { collectSource, configuredFeedHosts, MAX_SOURCES, validateSource } from './feed-adapters.mjs';
 import { FeedError } from './feed-fetch.mjs';
@@ -11,7 +14,7 @@ import { candidatePage, crawlerPage, settingsPage } from './crawler-html.mjs';
 
 const COOLDOWN = 60_000;
 
-export function createCrawler({ stateFile, entriesFile, transport, allowedHosts }) {
+export function createCrawler({ stateFile, entriesFile, backupDir, transport, allowedHosts }) {
   const hosts = configuredFeedHosts(allowedHosts);
   let running = false;
   const id = () => crypto.randomUUID();
@@ -35,7 +38,7 @@ export function createCrawler({ stateFile, entriesFile, transport, allowedHosts 
   function overview(state, session, search, message) {
     return crawlerPage({
       state, session, search, message, running,
-      items: decorate(candidates(state), readEntries(entriesFile)),
+      items: unifiedRows(candidates(state), readEntries(entriesFile)),
     });
   }
 
@@ -60,20 +63,26 @@ export function createCrawler({ stateFile, entriesFile, transport, allowedHosts 
         try {
           validateSource(source, hosts); // Deployment allowlist may have changed.
           const result = await collectSource(source, hosts, transport);
-          const fresh = new Map();
+          const known = duplicateEntries([...readEntries(entriesFile), ...candidates(state).map(originalItem)]);
+          const retained = new Map(previous.items.map((item) => [item.id, item]));
+          let added = 0;
+          let duplicates = 0;
           for (const item of result.candidates) {
             const key = crypto.createHash('sha256').update(`${source.id}\n${canonicalUrl(item.url)}`).digest('hex').slice(0, 24);
-            if (fresh.has(key)) continue;
-            const old = previous.items.find((candidate) => candidate.id === key);
-            fresh.set(key, { ...item, url: old?.url || item.url, id: key, review: old?.review });
-          }
-          // Keep the latest page plus any already reviewed items, up to 25 saved reviews per source.
-          for (const old of previous.items) {
-            if (old.review && !fresh.has(old.id)) fresh.set(old.id, { ...old, stale: true });
+            const old = retained.get(key);
+            if (old) {
+              retained.set(key, { ...old, rank: item.rank, metric: item.metric });
+            } else if (known.find(originalItem(item))) {
+              duplicates++;
+            } else {
+              known.add(originalItem(item));
+              retained.set(key, { ...item, id: key });
+              added++;
+            }
           }
           state.batches[source.id] = {
-            status: 'ok', message: `本次找到 ${result.candidates.length} 条${result.skipped ? `，跳过 ${result.skipped} 条缺少有效标题或链接的记录` : ''}。`,
-            items: [...fresh.values()], at: Date.now(), retryAt: now + COOLDOWN,
+            status: 'ok', message: `新增 ${added} 条${duplicates ? `，跳过 ${duplicates} 条重复` : ''}${result.skipped ? `，跳过 ${result.skipped} 条缺少有效标题或链接的记录` : ''}。`,
+            items: [...retained.values()], at: Date.now(), retryAt: now + COOLDOWN,
           };
         } catch (error) {
           if (error.retryAt) state.limits[host] = Math.max(state.limits[host] || 0, error.retryAt);
@@ -131,13 +140,19 @@ export function createCrawler({ stateFile, entriesFile, transport, allowedHosts 
       if (!selected.length) return { status: 400, html: overview(state, session, url.searchParams, '没有选择可抓取的来源。') };
       await run(state, selected);
       audit('crawler_run', selected.length);
-      return { location: '/crawler' };
+      return { location: `/crawler${url.search}` };
     }
     if (route === '/crawler/candidate' && (method === 'GET' || isPost)) {
       if (!candidate) return { status: 404, html: overview(state, session, url.searchParams, '这条候选已不存在。') };
       const draft = candidate.review?.entry || candidateDraft(candidate);
-      const current = duplicateEntries(readEntries(entriesFile));
-      const originalDuplicate = current.find({ name_zh: candidate.title, source: { url: candidate.url } });
+      const entries = readEntries(entriesFile);
+      const collected = entries.find((entry) => matchesReviewedCandidate(entry, candidate));
+      if (collected) {
+        return isPost ? { status: 409, html: overview(state, session, url.searchParams, '这条内容已收录，不会重复保存。') }
+          : { location: `/edit?id=${encodeURIComponent(collected.id)}` };
+      }
+      const current = duplicateEntries(entries);
+      const originalDuplicate = current.find(originalItem(candidate));
       if (!isPost) {
         const message = originalDuplicate || (candidate.review ? current.find(draft) : '');
         return { html: candidatePage({ candidate, session, draft, message, canApprove: !message }) };
@@ -147,14 +162,26 @@ export function createCrawler({ stateFile, entriesFile, transport, allowedHosts 
         status: 400, html: candidatePage({ candidate, session, draft, message, canApprove: false }),
       });
       if (originalDuplicate) return reject(originalDuplicate);
-      if (form.action === 'approve' || form.action === 'revoke') {
+      if (form.action === 'reject' || form.action === 'reopen') {
+        item.rejected = form.action === 'reject';
+        save(state);
+        audit(item.rejected ? 'crawler_reject' : 'crawler_reopen', item.id);
+        return { location: '/crawler' };
+      }
+      if (item.rejected) return reject('这条候选已驳回，请先恢复待审。');
+      if (form.action === 'approve') {
         if (!item.review || item.review.rev !== form.rev) return reject('预览已变更，请刷新后再试。');
         const duplicate = current.find(item.review.entry);
-        if (duplicate && form.action === 'approve') return reject(duplicate);
-        item.review.approved = form.action === 'approve';
-        if (form.action === 'revoke') delete item.review;
-        save(state);
-        audit('crawler_review', item.id);
+        if (duplicate) return reject(duplicate);
+        if (!publicUrl(item.url) || item.review.entry.source?.url !== item.url) return reject('来源网址无效，请更新预览。');
+        const result = saveEntry({ ...item.review.entry, status: 'published', updated: '' }, {
+          file: entriesFile, allowWrite: true, createOnly: true, backupDir,
+        });
+        if (!result.ok) return reject(result.errors.join('；'));
+        // The shared entry is the authority for approval; the private snapshot supplies source/rank only.
+        item.publishedId = result.entry.id;
+        try { save(state); } catch { audit('crawler_source_snapshot_not_updated', result.entry.id); }
+        audit('crawler_approve', result.entry.id);
         return { location: '/crawler' };
       }
       const input = {
@@ -164,42 +191,14 @@ export function createCrawler({ stateFile, entriesFile, transport, allowedHosts 
       };
       const result = validateEntry(input);
       const duplicate = result.ok ? current.find(result.entry) : '';
-      const message = duplicate || result.errors.join('；') ||
-        (!item.review && state.batches[candidate.source.id].items.filter((other) => other.review).length >= 25 ?
-          '此来源最多保留 25 个预览，请先清除一个预览。' : '');
+      const message = duplicate || result.errors.join('；');
       if (input.slug.length > 100 || String(form.tags || '').length > 160) {
         return { status: 400, html: candidatePage({ candidate, session, draft: result.entry, message: '网址短名或标签过长。' }) };
       }
       if (message) return { status: 400, html: candidatePage({ candidate, session, draft: result.entry, message }) };
-      item.review = { entry: result.entry, rev: id(), approved: false };
+      item.review = { entry: result.entry, rev: id() };
       save(state);
       return { location: `/crawler/candidate?id=${item.id}` };
-    }
-    if (route === '/crawler/export' && isPost) {
-      const ids = form.selection || [];
-      try {
-        const picked = new Set(ids);
-        const entries = items.filter((item) => picked.has(item.id));
-        if (!entries.length || entries.length > MAX_EXPORT || picked.size !== entries.length ||
-            entries.some((item) => !item.review?.approved)) {
-          throw new FeedError(`请选择 1–${MAX_EXPORT} 条已确认的预览。`);
-        }
-        const before = readEntries(entriesFile);
-        const existing = duplicateEntries(before);
-        for (const item of entries) {
-          const duplicate = existing.find({ name_zh: item.title, source: { url: item.url } });
-          if (duplicate) throw new FeedError(duplicate);
-        }
-        const payload = {
-          format: EXPORT_FORMAT, entries: entries.map((item) => ({ ...item.review.entry, status: 'published' })),
-        };
-        const merged = mergeCrawlerExport(before, payload);
-        payload.entries = merged.slice(before.length);
-        audit('crawler_export', entries.length);
-        return { download: `${JSON.stringify(payload, null, 2)}\n` };
-      } catch (error) {
-        return { status: 400, html: overview(state, session, url.searchParams, error.message) };
-      }
     }
     return { status: 404, html: overview(state, session, url.searchParams, '没有这个爬虫页面。') };
   };
@@ -216,14 +215,40 @@ function candidateDraft(item) {
   };
 }
 
-function decorate(items, entries) {
-  const current = duplicateEntries(entries);
-  const earlier = duplicateEntries([]);
-  return items.map((item) => {
-    const original = { name_zh: item.title, source: { url: item.url } };
-    const duplicate = current.find(original) || (item.review ? current.find(item.review.entry) : '');
-    const sibling = earlier.find(original);
-    earlier.add(original);
-    return { ...item, duplicate, sibling };
+function originalItem(item) {
+  return { name_zh: item.title, source: { url: item.url } };
+}
+
+function matchesReviewedCandidate(entry, item) {
+  return entry.id === item.publishedId ||
+    (entry.id === item.review?.entry.id && canonicalUrl(entry.source.url) === canonicalUrl(item.url));
+}
+
+function unifiedRows(items, entries) {
+  const receipts = new Map(items.filter((item) => item.publishedId).map((item) => [item.publishedId, item]));
+  const snapshots = new Map(items.filter((item) => item.review).map((item) => [canonicalUrl(item.url), item]));
+  const known = duplicateEntries(entries);
+  const taken = new Set();
+  const rows = entries.map((entry) => {
+    const snapshot = receipts.get(entry.id) || snapshots.get(canonicalUrl(entry.source.url));
+    const matched = snapshot && matchesReviewedCandidate(entry, snapshot) ? snapshot : null;
+    if (matched) taken.add(matched.id);
+    const url = isHttpUrl(entry.source.url) ? entry.source.url : '';
+    const host = url ? new URL(url).hostname : '';
+    const source = matched?.source || { id: host ? `host:${host}` : 'manual', name: host || '手工条目' };
+    return {
+      ...matched, title: displayTitle(entry), url, source,
+      vault: entry.vault, status: entry.status, editHref: `/edit?id=${encodeURIComponent(entry.id)}`,
+    };
   });
+  for (const item of items) {
+    if (taken.has(item.id) || known.find(originalItem(item))) continue;
+    known.add(originalItem(item));
+    rows.push({
+      ...item, title: item.review ? displayTitle(item.review.entry) : item.title,
+      vault: item.review?.entry.vault || item.source.vault, status: item.rejected ? 'rejected' : 'pending',
+      editHref: `/crawler/candidate?id=${item.id}`,
+    });
+  }
+  return rows;
 }

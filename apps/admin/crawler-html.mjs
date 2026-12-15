@@ -1,4 +1,4 @@
-import { displayTitle, vaultName } from '../../shared/entries.mjs';
+import { vaultName } from '../../shared/entries.mjs';
 import { escapeHtml as e } from '../../shared/html.mjs';
 import { entryTitleField, KINDS, kindLabel, VAULTS } from '../../shared/vaults.mjs';
 import { renderDetail } from '../../templates/index.mjs';
@@ -18,7 +18,6 @@ const STYLES = `
   .crawl .top { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.65rem; align-items:center; }
   .crawl .button { display:inline-flex; align-items:center; text-decoration:none; color:var(--jade); }
   .crawl .muted { color:var(--soft); font-size:.88rem; }
-  .crawl .bad { color:#8b2f24; }
   .crawl .pill { font-size:.8rem; display:inline-block; white-space:nowrap; border-radius:999px; padding:.18rem .55rem; background:#edf5f1; color:#19493c; }
   .crawl .pill.warn { background:#fff1df; color:#753f12; }
   .crawl .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.55rem; }
@@ -29,11 +28,9 @@ const STYLES = `
   .crawl table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:.9rem; }
   .crawl th, .crawl td { vertical-align:top; padding:.72rem .62rem; overflow-wrap:anywhere; }
   .crawl th { background:#edf4f0; color:#23493e; font-weight:650; }
-  .crawl th:first-child { width:7%; } .crawl th:nth-child(2) { width:15%; } .crawl th:nth-child(3) { width:39%; }
+  .crawl th:first-child { width:13%; } .crawl th:nth-child(2) { width:15%; } .crawl th:nth-child(3) { width:36%; }
   .crawl th:nth-child(4), .crawl th:nth-child(5) { width:13%; }
   .crawl tbody tr + tr td { border-top:1px solid var(--line); }
-  .crawl tr:has(input:checked) { background:#f0f8f4; }
-  .crawl input[type=checkbox] { width:1.18rem; min-height:0; height:1.18rem; accent-color:var(--jade); margin:.18rem; }
   .crawl .url { display:block; font-size:.77rem; color:#48695e; overflow-wrap:anywhere; }
   .crawl .source-list { display:grid; gap:.6rem; padding:0; margin:.8rem 0 0; list-style:none; }
   .crawl .source-list li { border-top:1px solid var(--line); padding:.55rem 0; }
@@ -52,6 +49,10 @@ const STYLES = `
 `;
 
 const VAULT_OPTIONS = VAULTS.map((vault) => [vault.id, vault.nameZh]);
+const STATUSES = [
+  ['published', '已收录'], ['pending', '待审核'], ['rejected', '已驳回'],
+  ['draft', '草稿'], ['archived', '已归档'],
+];
 const adapterOptions = Object.entries(ADAPTERS).map(([id, value]) => [id, value.label]);
 const js = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 const hidden = (name, value) => `<input type="hidden" name="${e(name)}" value="${e(value)}">`;
@@ -61,18 +62,18 @@ const safeNotice = (message) => message ? `<p role="alert" class="error">${e(mes
 
 function frame(title, session, body, previewCss = false) {
   return page({ title: `${title} · 新生活指南管理`, session, styles: STYLES, previewCss,
-    footer: '这里的来源、候选和预览均为私有。只有导入内容分支、人工合并 PR 并重建后，访客才会看到新条目。',
+    footer: '抓取和预览不改变访客内容。只有确认收录的条目会进入访客站的下一次构建。',
     body: `<div class="crawl">${body}</div>` });
 }
 
-function runButton(session, sourceId, text, disabled = false) {
-  return `<form method="post" action="/crawler/run">${csrf(session)}${hidden('id', sourceId)}
+function runButton(session, sourceId, text, filter, disabled = false) {
+  return `<form method="post" action="/crawler/run${filter}">${csrf(session)}${hidden('id', sourceId)}
     <button class="primary"${disabled ? ' disabled' : ''}>${e(text)}</button></form>`;
 }
 
 const timestamp = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' });
 
-function sourceStatus(state, source, session) {
+function sourceStatus(state, source, session, filter) {
   const batch = state.batches[source.id];
   const cooling = (batch?.retryAt || 0) > Date.now();
   const message = batch?.message || '';
@@ -82,12 +83,12 @@ function sourceStatus(state, source, session) {
       <p class="muted">${e(message)}${cooling ? ` 可重试：${e(timestamp.format(batch.retryAt))}（上海）` : ''}</p>
     </div>
     <div class="actions"><a href="/crawler/sources?id=${e(source.id)}">编辑来源</a>
-      ${runButton(session, source.id, batch?.status === 'error' || batch?.status === 'wait' ? '重试' : '抓取', cooling)}
+      ${runButton(session, source.id, batch?.status === 'error' || batch?.status === 'wait' ? '重试' : '抓取', filter, cooling)}
     </div></div></li>`;
 }
 
 function metric(item) {
-  if (item.rank !== null) return `#${item.rank} · 榜单`;
+  if (item.rank !== null && item.rank !== undefined) return `#${item.rank} · 榜单`;
   if (item.metric === null || item.metric === undefined) return '无热度数据';
   const label = { stars: '星标', views: '播放', field: item.source.metricPath }[item.source.popularity];
   return `${item.metric.toLocaleString('zh-CN')} ${label}`;
@@ -98,61 +99,54 @@ export function crawlerPage({ state, session, search, message, running, items })
   const source = search.get('source') || '';
   const vault = search.get('vault') || '';
   const status = search.get('status') || '';
-  const targetVault = (item) => item.review?.entry.vault || item.source.vault;
-  const ready = (item) => item.review?.approved && !item.duplicate;
-  const approved = items.filter(ready).length;
+  const filter = search.size ? `?${e(search.toString())}` : '';
+  const sources = new Map(state.sources.map((item) => [item.id, item.name]));
+  for (const item of items) sources.set(item.source.id, item.source.name);
   const shown = items.filter((item) =>
-    (!q || [item.title, item.review?.entry ? displayTitle(item.review.entry) : '', item.url]
+    (!q || [item.title, item.url]
       .some((value) => value.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()))) &&
-    (!source || item.source.id === source) && (!vault || targetVault(item) === vault) &&
-    (!status || (status === 'reviewed' && ready(item)) ||
-      (status === 'duplicate' && (item.duplicate || item.sibling)) ||
-      (status === 'pending' && !item.review?.approved && !item.duplicate)));
+    (!source || item.source.id === source) && (!vault || item.vault === vault) &&
+    (!status || item.status === status));
   return frame('爬虫工作台', session, `
     <section class="hero"><p class="kicker">新生活指南 / 私有管理区</p><h1>爬虫工作台</h1>
-      <p>从公开订阅找候选，在同一套分仓模板里预览。确认后可导出，由你开 PR，合并前访客看不到。</p></section>
+      <p>已收录和新抓取的候选都在这张表。待审核的内容不会公开，确认收录后才会进入访客站。</p></section>
     ${safeNotice(message)}
     <div class="stats">
-      <div><strong>${state.sources.length}</strong><span class="muted">已配来源</span></div>
-      <div><strong>${items.length}</strong><span class="muted">私有候选</span></div>
-      <div><strong>${approved}</strong><span class="muted">可选导出</span></div>
+      <div><strong>${items.length}</strong><span class="muted">全部条目</span></div>
+      <div><strong>${items.filter((item) => item.status === 'published').length}</strong><span class="muted">已收录</span></div>
+      <div><strong>${items.filter((item) => item.status === 'pending').length}</strong><span class="muted">待审核</span></div>
     </div>
     <section class="panel">
       <div class="top"><div><h2>1. 抓取来源</h2><p class="muted">手动抓取，按来源用原始榜单或数值；没有热度就如实标注。</p></div>
         <div class="actions"><a class="button" href="/crawler/sources">配置来源</a>
-        ${state.sources.length ? runButton(session, 'all', '运行全部来源', running) : ''}</div></div>
+        ${state.sources.length ? runButton(session, 'all', '运行全部来源', filter, running) : ''}</div></div>
       ${state.sources.length ? `<details${state.sources.some((source) => state.batches[source.id]?.status === 'error') ? ' open' : ''}>
         <summary>查看各来源状态 / 重试</summary><ul class="source-list">
-          ${state.sources.map((source) => sourceStatus(state, source, session)).join('')}
+          ${state.sources.map((source) => sourceStatus(state, source, session, filter)).join('')}
         </ul></details>` : '<p>还没有来源。点「配置来源」可从示例开始。</p>'}
     </section>
     <section class="panel">
-      <div class="top"><div><h2>2. 审阅候选</h2><p class="muted">点「编辑预览」写中文摘要和标签，再确认。当前显示 ${shown.length} 条。</p></div></div>
+      <div class="top"><div><h2>2. 全部条目</h2><p class="muted">点「审阅候选」编辑并预览，满意后点「确认收录」。当前显示 ${shown.length} 条。</p></div>
+        <a href="/edit">手工添加条目</a></div>
       <form class="filters" method="get" action="/crawler">
-        ${field('q', '标题或网址', q, 'maxlength="100" placeholder="搜索候选"')}
-        ${select('source', '来源', [['', '全部来源'], ...state.sources.map((item) => [item.id, item.name])], source)}
+        ${field('q', '标题或网址', q, 'maxlength="100" placeholder="搜索条目"')}
+        ${select('source', '来源', [['', '全部来源'], ...sources], source)}
         ${select('vault', '目标仓', [['', '全部仓'], ...VAULT_OPTIONS], vault)}
-        ${select('status', '状态', [['', '全部状态'], ['pending', '待审阅'], ['reviewed', '已确认'], ['duplicate', '重复提示']], status)}
+        ${select('status', '状态', [['', '全部状态'], ...STATUSES], status)}
         <button>筛选</button>
       </form>
-      ${shown.length ? `<form method="post" action="/crawler/export" class="grid">${csrf(session)}
-        <div class="table-wrap"><table role="table" aria-label="候选审阅列表">
-          <thead role="rowgroup"><tr role="row">${['选择', '来源', '标题 / 网址', '热度', '目标仓', '审阅'].map((head) => `<th scope="col" role="columnheader">${head}</th>`).join('')}</tr></thead>
+      ${shown.length ? `<div class="table-wrap"><table role="table" aria-label="全部条目列表">
+          <thead role="rowgroup"><tr role="row">${['状态', '来源', '标题 / 网址', '热度', '目标仓', '操作'].map((head) => `<th scope="col" role="columnheader">${head}</th>`).join('')}</tr></thead>
           <tbody role="rowgroup">${shown.map((item) => `<tr role="row">
-            <td role="cell" data-label="选择"><input type="checkbox" name="selection" value="${e(item.id)}"
-              aria-label="选择 ${e(item.review?.entry ? displayTitle(item.review.entry) : item.title)}"${ready(item) ? '' : ' disabled'}></td>
-            <td role="cell" data-label="来源">${e(item.source.name)}${item.stale ? '<p class="muted">上次保留</p>' : ''}</td>
-            <td role="cell"><strong>${e(item.review?.entry ? displayTitle(item.review.entry) : item.title)}</strong>
-              <a class="url" href="${e(item.url)}" rel="noreferrer" target="_blank">${e(item.url)}</a>
-              ${item.duplicate || item.sibling ? `<p class="muted bad">${e(item.duplicate || `候选内${item.sibling}（请只选一条）`)}</p>` : ''}</td>
+            <td role="cell" data-label="状态">${pill(STATUSES.find(([id]) => id === item.status)?.[1] || item.status, item.status === 'rejected')}</td>
+            <td role="cell" data-label="来源">${e(item.source.name)}</td>
+            <td role="cell"><strong>${e(item.title)}</strong>
+              ${item.url ? `<a class="url" href="${e(item.url)}" rel="noreferrer" target="_blank">${e(item.url)}</a>` : ''}</td>
             <td role="cell" data-label="热度">${e(metric(item))}</td>
-            <td role="cell" data-label="目标仓">${e(vaultName(targetVault(item)))}</td>
-            <td role="cell" data-label="审阅">${item.duplicate ? pill('内容重复', true) :
-              `${pill(ready(item) ? '已确认' : '待审阅')}<p><a href="/crawler/candidate?id=${e(item.id)}">编辑预览</a></p>`}</td>
-          </tr>`).join('')}</tbody></table></div>
-        <div class="actions"><button type="submit" class="primary"${shown.some(ready) ? '' : ' disabled'}>导出所选条目</button>
-          <span class="muted">下载新增条目 JSON；不改现有内容、不提交、不自动发布。</span></div>
-      </form>` : '<p>没有符合条件的候选。先运行来源，或清除筛选。</p>'}
+            <td role="cell" data-label="目标仓">${e(vaultName(item.vault))}</td>
+            <td role="cell" data-label="操作"><a href="${e(item.editHref)}">${item.status === 'pending' ?
+              '审阅候选' : item.status === 'rejected' ? '查看候选' : '编辑条目'}</a></td>
+          </tr>`).join('')}</tbody></table></div>` : '<p>没有符合条件的条目。可以运行来源，或清除筛选。</p>'}
     </section>`);
 }
 
@@ -220,14 +214,20 @@ export function settingsPage({ state, session, source, message }) {
 }
 
 export function candidatePage({ candidate, session, draft, message, canApprove = false }) {
-  return frame('编辑预览', session, `
-    <p><a href="/crawler">← 返回候选</a></p>
-    <section class="panel"><h1>编辑预览</h1>
+  return frame('审阅候选', session, `
+    <p><a href="/crawler">← 返回全部条目</a></p>
+    <section class="panel"><div class="top"><h1>审阅候选</h1>
+      <form method="post" action="/crawler/candidate">
+        ${csrf(session)}${hidden('id', candidate.id)}
+        ${candidate.rejected ? '<button name="action" value="reopen">恢复待审</button>' :
+          '<button name="action" value="reject">驳回候选</button>'}
+      </form></div>
       <p>${e(candidate.source.name)} · ${e(metric(candidate))} · ${e(candidate.title)}</p>
       <a class="url" href="${e(candidate.url)}" target="_blank" rel="noreferrer">${e(candidate.url)}</a>
       ${candidate.context ? `<p class="muted">上游备注：${e(candidate.context)}</p>` : ''}
       ${safeNotice(message)}
-      <form class="grid" method="post" action="/crawler/candidate" data-crawl-editor>
+      ${candidate.rejected ? '<p class="muted">已驳回，访客看不到。恢复待审后可以继续编辑。</p>' :
+        `<form class="grid" method="post" action="/crawler/candidate" data-crawl-editor>
         ${csrf(session)}${hidden('id', candidate.id)}
         <div class="split">${select('vault', '目标仓', VAULT_OPTIONS, draft.vault)}
           ${select('kind', '条目种类', kindOptions(draft.vault), draft.kind)}</div>
@@ -236,15 +236,14 @@ export function candidatePage({ candidate, session, draft, message, canApprove =
         ${area('summary_zh', '用中文写一句你的推荐理由（最多 500 字）', draft.summary_zh, 3)}
         ${field('tags', '2 到 5 个标签，用逗号分开', (draft.tags || []).join('，'), 'required maxlength="160"')}
         <div class="actions"><button class="primary">更新访客预览</button>
-          <span class="muted">更新后需要重新确认。来源链接固定，不加载上游媒体。</span></div>
-      </form>
+          <span class="muted">保存预览不会收录。来源链接固定，不加载上游媒体。</span></div>
+      </form>`}
     </section>
-    ${candidate.review && canApprove ? `<section class="panel"><div class="top">
-      <div><h2>访客样式预览</h2><p class="muted">${candidate.review.approved ? '已确认 · 返回列表勾选导出' : '仍是私有预览 · 看完再确认'}</p></div>
+    ${candidate.review && canApprove && !candidate.rejected ? `<section class="panel"><div class="top">
+      <div><h2>访客样式预览</h2><p class="muted">目前仍是待审核。收录后，访客站下次构建就会包含这条。</p></div>
       <form class="actions" method="post" action="/crawler/candidate">
         ${csrf(session)}${hidden('id', candidate.id)}${hidden('rev', candidate.review.rev)}
-        ${!candidate.review.approved ? '<button class="primary" name="action" value="approve">确认供导出</button>' : ''}
-        <button name="action" value="revoke">清除预览</button>
+        <button class="primary" name="action" value="approve">确认收录</button>
       </form></div>${renderDetail(candidate.review.entry, { preview: true, vaultHref: '/crawler' })}</section>` : ''}
-    ${kindScript()}`, true);
+    ${candidate.rejected ? '' : kindScript()}`, true);
 }

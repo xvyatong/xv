@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readEntries, shanghaiToday } from './entries.mjs';
-import { entriesFile } from './paths.mjs';
+import { backupsDir, entriesFile } from './paths.mjs';
+import { atomicWrite } from './atomic-write.mjs';
 import {
   ARTIFACT_STATUSES,
   ARTIFACT_TYPES,
@@ -37,7 +38,7 @@ export function validateEntry(input, { existingIds = [] } = {}) {
   if (!SLUG.test(id)) errors.push('id 要用小写英文和短横线，例如 remote-desktop。');
   if (!SLUG.test(slug)) errors.push('slug 要用小写英文和短横线。');
   if (!PUBLISH_STATUSES.some((item) => item.id === status)) errors.push('发布状态无效。');
-  if (vault && KINDS[vault] && !KINDS[vault].some((item) => item.id === kind)) {
+  if (VAULT_IDS.includes(vault) && !KINDS[vault].some((item) => item.id === kind)) {
     errors.push('这一仓的种类不对。');
   }
   const titles = { name_zh: nameZh, title_zh: titleZh };
@@ -140,18 +141,16 @@ export function writeEntries(entries, opts = {}) {
   if (new Set(ids).size !== ids.length) throw new Error('id 重复，没有写入。');
   const order = new Map(VAULT_IDS.map((id, index) => [id, index]));
   cleaned.sort((a, b) => order.get(a.vault) - order.get(b.vault) || a.slug.localeCompare(b.slug));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(cleaned, null, 2)}\n`);
-  fs.renameSync(tmp, file);
+  writeContent(file, cleaned);
   return cleaned;
 }
 
 export function saveEntry(input, opts = {}) {
   const file = opts.file || entriesFile();
-  const current = fs.existsSync(file) ? readEntries(file) : [];
   const result = validateEntry(input);
   if (!result.ok) return result;
+  if (opts.createOnly) return appendEntry(file, result, opts);
+  const current = readEntries(file);
   const next = current.filter((entry) => entry.id !== result.entry.id);
   if (next.length === current.length && current.some((entry) => entry.id === result.entry.id)) {
     return { ok: false, errors: ['没有写上这条。'], entry: result.entry };
@@ -162,6 +161,37 @@ export function saveEntry(input, opts = {}) {
   if (duplicateSlug) return { ok: false, errors: ['这个仓里已经有相同 slug。'], entry: result.entry };
   writeEntries([...next, result.entry], { ...opts, file });
   return result;
+}
+
+// Approval adds a single validated entry without rewriting legacy objects or overwriting an id.
+function appendEntry(file, result, opts) {
+  if (!allowsWrite(opts)) throw new Error('内容 JSON 只读：当前进程不允许写入');
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  const current = before === null ? [] : JSON.parse(before);
+  if (!Array.isArray(current) || !current.every((item) => item && typeof item === 'object' && !Array.isArray(item))) {
+    throw new Error('内容 JSON 必须是条目数组。');
+  }
+  const reject = (message) => ({ ...result, ok: false, errors: [message] });
+  if (current.some((item) => item.id === result.entry.id)) return reject('此短名已存在，不会覆盖原条目。');
+  if (current.some((item) => item.vault === result.entry.vault && item.slug === result.entry.slug)) {
+    return reject('这个仓里已经有相同短名。');
+  }
+  if (before !== null) {
+    const dir = opts.backupDir || backupsDir();
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const snapshot = fs.mkdtempSync(path.join(dir, 'crawler-'));
+    atomicWrite(path.join(snapshot, 'entries.json'), before);
+  }
+  const latest = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  if (latest !== before) return reject('内容刚刚更新，请刷新后重试。');
+  writeContent(file, [...current, result.entry]);
+  return result;
+}
+
+function writeContent(file, items) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const mode = fs.existsSync(file) ? fs.statSync(file).mode & 0o777 : 0o644;
+  atomicWrite(file, `${JSON.stringify(items, null, 2)}\n`, mode);
 }
 
 function normalizeTags(value) {
