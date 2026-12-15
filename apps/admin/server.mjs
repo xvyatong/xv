@@ -7,7 +7,10 @@ import { createCrawler } from './crawler.mjs';
 import { editPage, loginPage, page, previewPage } from './html.mjs';
 import { readEntries } from '../../shared/entries.mjs';
 import { saveEntry } from '../../shared/entries-write.mjs';
-import { auditFile, entriesFile, likesFile, repoRoot, templatesDir } from '../../shared/paths.mjs';
+import {
+  assertDistinctDataFiles, assertEntriesExist, auditFile, backupsDir, crawlerFile,
+  entriesFile, likesFile, repoRoot, requiresExternalData, templatesDir,
+} from '../../shared/paths.mjs';
 import { escapeHtml } from '../../shared/html.mjs';
 
 const COOKIE = 'nlg_admin_session';
@@ -17,19 +20,26 @@ const fails = new Map();
 export function createAdminServer(opts = {}) {
   const password = opts.password ?? process.env.ADMIN_PASSWORD ?? '';
   const secret = opts.secret ?? process.env.ADMIN_SESSION_SECRET ?? '';
-  const file = opts.entriesFile || entriesFile();
-  const auditPath = opts.auditFile || auditFile();
+  const file = entriesFile({ value: opts.entriesFile });
+  const auditPath = auditFile({ value: opts.auditFile });
+  const stateFile = crawlerFile({ value: opts.crawlerFile });
+  const backupDir = backupsDir({ value: opts.crawlerBackupDir });
+  const strict = requiresExternalData();
+  // The backend need not have access to visitor likes on a separate server.
+  const likesPath = !strict || process.env.NLG_LIKES_PATH ? likesFile() : null;
   const secure = (opts.secure ?? process.env.ADMIN_COOKIE_SECURE) === '1';
   if (password.length < 8 || secret.length < 16) {
     throw new Error('需要 ADMIN_PASSWORD（至少 8 位）和 ADMIN_SESSION_SECRET（至少 16 位）');
   }
-  const stateFile = path.resolve(opts.crawlerFile || process.env.NLG_CRAWLER_PATH ||
-    path.join(repoRoot, '.admin-private', 'crawler.json'));
-  if ([path.resolve(file), path.resolve(auditPath), likesFile()].includes(stateFile) ||
+  if ([file, auditPath, likesPath].includes(stateFile) ||
       ['public', 'dist', 'src'].some((dir) => stateFile.startsWith(`${path.join(repoRoot, dir)}${path.sep}`))) {
     throw new Error('爬虫数据必须与内容、点赞、审计和公开站目录分开。');
   }
-  const crawler = createCrawler({ stateFile, entriesFile: file, backupDir: opts.crawlerBackupDir, transport: opts.crawlerTransport,
+  if (strict) {
+    assertDistinctDataFiles([file, auditPath, stateFile, ...(likesPath ? [likesPath] : [])]);
+    assertEntriesExist(file);
+  }
+  const crawler = createCrawler({ stateFile, entriesFile: file, backupDir, transport: opts.crawlerTransport,
     allowedHosts: opts.crawlerAllowedHosts ?? process.env.NLG_CRAWLER_ALLOWED_HOSTS });
 
   return http.createServer(async (req, res) => {

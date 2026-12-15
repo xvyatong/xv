@@ -198,7 +198,7 @@ test('管理站登录后才能改 JSON，预览走同一模板', async () => {
   }
 });
 
-test('备份脚本快照内容 JSON 和模板，并能恢复', () => {
+test('备份可恢复；未确认、未配置或仓库内目标均拒绝写入', () => {
   const dir = tempDir();
   const entriesPath = path.join(dir, 'live', 'entries.json');
   const templatesPath = path.join(dir, 'live', 'templates');
@@ -222,7 +222,20 @@ test('备份脚本快照内容 JSON 和模板，并能恢复', () => {
 
   fs.writeFileSync(entriesPath, '[{"id":"changed"}]\n');
   fs.writeFileSync(path.join(templatesPath, 'marker.txt'), 'template-v2\n');
-  const restore = spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'restore.mjs'), snap], { env, encoding: 'utf8' });
+  const restoreWith = (overrides, ...flags) => spawnSync(process.execPath,
+    [path.join(repoRoot, 'scripts', 'restore.mjs'), snap, ...flags],
+    { env: { ...env, ...overrides }, encoding: 'utf8' });
+  for (const [result, message] of [
+    [restoreWith({}), /--confirm/],
+    [restoreWith({ NLG_ENTRIES_PATH: '' }, '--confirm'), /NLG_ENTRIES_PATH/],
+    [restoreWith({ NLG_ENTRIES_PATH: path.join(repoRoot, 'data', 'entries.json') }, '--confirm'), /仓库外/],
+    [restoreWith({ NLG_LIKES_PATH: '' }, '--confirm'), /NLG_LIKES_PATH/],
+  ]) {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+  }
+  assert.equal(fs.readFileSync(entriesPath, 'utf8'), '[{"id":"changed"}]\n');
+  const restore = restoreWith({ NODE_ENV: 'production' }, '--confirm', '--restore-templates');
   assert.equal(restore.status, 0, restore.stderr);
   assert.equal(fs.readFileSync(entriesPath, 'utf8'), '[{"id":"one"}]\n');
   assert.equal(fs.readFileSync(path.join(templatesPath, 'marker.txt'), 'utf8'), 'template-v1\n');

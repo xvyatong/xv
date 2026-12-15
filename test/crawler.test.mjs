@@ -185,7 +185,7 @@ test('已收录与新候选共用列表；收录写共享内容，构建只公�
   function build(flag) {
     const out = path.join(dir, `dist-${flag}`);
     const built = spawnSync(process.execPath, [path.join(root, 'node_modules/astro/bin/astro.mjs'), 'build', '--outDir', out], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, NLG_ENTRIES_PATH: file, NLG_LIKES_PATH: likes,
+      cwd: root, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production', NLG_ENTRIES_PATH: file, NLG_LIKES_PATH: likes,
         PUBLIC_NLG_ADMIN_DEBUG: flag, PUBLIC_NLG_ADMIN_URL: adminUrl, ASTRO_TELEMETRY_DISABLED: '1' },
     });
     assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
@@ -249,6 +249,17 @@ test('已收录与新候选共用列表；收录写共享内容，构建只公�
   assert.equal(canonicalUrl('https://youtu.be/abcdefghijk?utm_source=a'), canonicalUrl('https://www.youtube.com/watch?v=abcdefghijk'));
 
   const after = build('1');
+  const runtime = (entryPath) => spawnSync(process.execPath, [path.join(after.client, '..', 'server', 'entry.mjs')], {
+    cwd: root, encoding: 'utf8', env: {
+      ...process.env, NODE_ENV: 'production', ASTRO_NODE_AUTOSTART: 'disabled',
+      NLG_ENTRIES_PATH: entryPath, NLG_LIKES_PATH: likes,
+    },
+  });
+  const rejected = runtime(path.join(root, 'data', 'entries.json'));
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /NLG_ENTRIES_PATH.*仓库外/);
+  const accepted = runtime(file);
+  assert.equal(accepted.status, 0, accepted.stderr);
   assert.match(after.read('tools/offline-feature'), /专注桌面计时器/);
   assert.match(after.read('tools'), /原来工具/);
   assert.match(after.read('demands/offline-moon'), /nlg-demo\.itch\.io\/moon-post/);
