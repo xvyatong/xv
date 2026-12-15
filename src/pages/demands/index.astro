@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import TagFilter from '../../components/TagFilter.astro';
 import EntryCard from '../../components/EntryCard.astro';
+import EmptyVault from '../../components/EmptyVault.astro';
 import LikeButtonScript from '../../components/LikeButtonScript.astro';
 import { vaultById } from '../../lib/vaults';
 
@@ -28,19 +29,23 @@ const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) =>
 
   <section class="page-pad pb-12 sm:pb-16 grid gap-3 sm:gap-4" data-demand-list>
     {
-      entries.map((entry, index) => (
-        <EntryCard
-          href={`/demands/${entry.data.slug}/`}
-          title={entry.data.title_zh}
-          summary={entry.data.summary_zh}
-          tags={entry.data.tags}
-          meta={`${entry.data.origin} · ${entry.data.status}`}
-          rank={index + 1}
-          heat={entry.data.heat}
-          entryId={entry.data.id}
-          showLike
-        />
-      ))
+      entries.length === 0 ? (
+        <EmptyVault vaultName={vault.nameZh} />
+      ) : (
+        entries.map((entry, index) => (
+          <EntryCard
+            href={`/demands/${entry.data.slug}/`}
+            title={entry.data.title_zh}
+            summary={entry.data.summary_zh}
+            tags={entry.data.tags}
+            meta={`${entry.data.origin} · ${entry.data.status}`}
+            rank={index + 1}
+            heat={entry.data.heat}
+            entryId={entry.data.id}
+            showLike
+          />
+        ))
+      )
     }
   </section>
   <LikeButtonScript />

@@ -69,6 +69,16 @@ const experience = defineCollection({
   }),
 });
 
+const entertainment = defineCollection({
+  loader: glob({ base: './src/content/entertainment', pattern: '**/*.{md,mdx}' }),
+  schema: z.object({
+    vault: z.literal('entertainment'),
+    ...namedEntryBase,
+    kind: z.enum(['show', 'game', 'music', 'clip', 'other']),
+    body_path: z.string().optional().default(''),
+  }),
+});
+
 const demands = defineCollection({
   loader: glob({ base: './src/content/demands', pattern: '**/*.{md,mdx}' }),
   schema: z.object({
@@ -89,4 +99,11 @@ const demands = defineCollection({
   }),
 });
 
-export const collections = { tools, materials, ideas, experience, demands };
+export const collections = {
+  tools,
+  materials,
+  ideas,
+  experience,
+  entertainment,
+  demands,
+};

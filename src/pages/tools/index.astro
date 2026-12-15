@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import TagFilter from '../../components/TagFilter.astro';
 import EntryCard from '../../components/EntryCard.astro';
+import EmptyVault from '../../components/EmptyVault.astro';
 import { vaultById } from '../../lib/vaults';
 
 const vault = vaultById('tools');
@@ -29,15 +30,19 @@ const kindLabel: Record<string, string> = {
 
   <section class="page-pad pb-12 sm:pb-16 grid gap-3 sm:gap-4">
     {
-      entries.map((entry) => (
-        <EntryCard
-          href={`/tools/${entry.data.slug}/`}
-          title={entry.data.name_zh}
-          summary={entry.data.summary_zh}
-          tags={entry.data.tags}
-          meta={`${kindLabel[entry.data.kind] ?? entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
-        />
-      ))
+      entries.length === 0 ? (
+        <EmptyVault vaultName={vault.nameZh} />
+      ) : (
+        entries.map((entry) => (
+          <EntryCard
+            href={`/tools/${entry.data.slug}/`}
+            title={entry.data.name_zh}
+            summary={entry.data.summary_zh}
+            tags={entry.data.tags}
+            meta={`${kindLabel[entry.data.kind] ?? entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
+          />
+        ))
+      )
     }
   </section>
 </BaseLayout>

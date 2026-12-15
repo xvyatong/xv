@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import TagFilter from '../../components/TagFilter.astro';
 import EntryCard from '../../components/EntryCard.astro';
+import EmptyVault from '../../components/EmptyVault.astro';
 import { vaultById } from '../../lib/vaults';
 
 const vault = vaultById('experience');
@@ -12,6 +13,12 @@ const entries = (await getCollection('experience')).sort(
 const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) =>
   a.localeCompare(b, 'zh-CN'),
 );
+const kindLabel: Record<string, string> = {
+  lesson: '教训',
+  case: '案例',
+  reflection: '复盘',
+  practice: '实践',
+};
 ---
 
 <BaseLayout title={`${vault.nameZh} · 新生活指南`} description={vault.blurb}>
@@ -24,15 +31,19 @@ const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) =>
 
   <section class="page-pad pb-12 sm:pb-16 grid gap-3 sm:gap-4">
     {
-      entries.map((entry) => (
-        <EntryCard
-          href={`/experience/${entry.data.slug}/`}
-          title={entry.data.name_zh}
-          summary={entry.data.summary_zh}
-          tags={entry.data.tags}
-          meta={`${entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
-        />
-      ))
+      entries.length === 0 ? (
+        <EmptyVault vaultName={vault.nameZh} />
+      ) : (
+        entries.map((entry) => (
+          <EntryCard
+            href={`/experience/${entry.data.slug}/`}
+            title={entry.data.name_zh}
+            summary={entry.data.summary_zh}
+            tags={entry.data.tags}
+            meta={`${kindLabel[entry.data.kind] ?? entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
+          />
+        ))
+      )
     }
   </section>
 </BaseLayout>
