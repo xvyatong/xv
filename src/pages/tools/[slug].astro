@@ -19,6 +19,18 @@ const statusLabel: Record<string, string> = {
   unsupported: '暂不支持',
   failed: '未成功',
 };
+const artifactLabel: Record<string, string> = {
+  'web-local': '网页',
+  exe: 'Windows 安装包',
+  apk: 'Android 安装包',
+  bat: '脚本',
+  'docs-only': '说明 / 源码',
+};
+const kindLabel: Record<string, string> = {
+  tool: '工具',
+  script: '脚本',
+  idea: '点子',
+};
 ---
 
 <BaseLayout title={`${entry.data.name_zh} · 工具仓`} description={entry.data.summary_zh}>
@@ -38,7 +50,7 @@ const statusLabel: Record<string, string> = {
     </p>
 
     <div class="mb-8 flex flex-wrap gap-2 text-xs">
-      <span class="rounded-md bg-[var(--color-fog)]/80 px-2 py-1">{entry.data.kind}</span>
+      <span class="rounded-md bg-[var(--color-fog)]/80 px-2 py-1">{kindLabel[entry.data.kind] ?? entry.data.kind}</span>
       {
         entry.data.tags.map((tag) => (
           <span class="rounded-md bg-[var(--color-fog)]/80 px-2 py-1">{tag}</span>
@@ -52,18 +64,20 @@ const statusLabel: Record<string, string> = {
     {
       entry.data.artifacts.length > 0 && (
         <section class="mb-10">
-          <h2 class="mt-0 mb-3 font-display text-xl">形态</h2>
+          <h2 class="mt-0 mb-3 font-display text-xl">获取方式</h2>
           <ul class="m-0 list-none p-0 grid gap-2">
             {entry.data.artifacts.map((artifact) => (
               <li class="rounded-xl border border-[var(--color-line)] bg-white/55 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  {artifact.type}
+                  {artifactLabel[artifact.type] ?? artifact.type}
                   <span class="text-[var(--color-ink-soft)]"> · {statusLabel[artifact.status] ?? artifact.status}</span>
                 </span>
                 {artifact.href ? (
-                  <a href={artifact.href} class="text-[var(--color-jade-deep)]">打开</a>
+                  <a href={artifact.href} class="text-[var(--color-jade-deep)]" rel="noopener noreferrer" target="_blank">
+                    {artifact.type === 'docs-only' ? '查看' : '去下载'}
+                  </a>
                 ) : (
-                  <span class="text-[var(--color-ink-soft)]">暂无下载 / 链接</span>
+                  <span class="text-[var(--color-ink-soft)]">暂无链接</span>
                 )}
               </li>
             ))}
@@ -72,7 +86,7 @@ const statusLabel: Record<string, string> = {
       )
     }
 
-    <div class="prose-nlg text-[var(--color-ink)] leading-relaxed [&_h2]:font-display [&_h2]:text-xl [&_h2]:mt-8 [&_h2]:mb-3 [&_p]:my-3 [&_ul]:my-3 [&_pre]:rounded-xl [&_pre]:bg-[var(--color-ink)] [&_pre]:text-[var(--color-paper)] [&_pre]:p-4 [&_pre]:overflow-x-auto [&_code]:text-sm">
+    <div class="prose-nlg text-[var(--color-ink)] leading-relaxed [&_h2]:font-display [&_h2]:text-xl [&_h2]:mt-8 [&_h2]:mb-3 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_li]:my-1 [&_img]:my-5 [&_img]:rounded-xl [&_img]:border [&_img]:border-[var(--color-line)] [&_pre]:rounded-xl [&_pre]:bg-[var(--color-ink)] [&_pre]:text-[var(--color-paper)] [&_pre]:p-4 [&_pre]:overflow-x-auto [&_code]:text-sm">
       <Content />
     </div>
   </article>

@@ -8,6 +8,7 @@ const tools = await getCollection('tools');
 const materials = await getCollection('materials');
 const ideas = await getCollection('ideas');
 const experience = await getCollection('experience');
+const entertainment = await getCollection('entertainment');
 const demands = await getCollection('demands');
 
 const index = [
@@ -43,6 +44,14 @@ const index = [
     summary: e.data.summary_zh,
     tags: e.data.tags,
   })),
+  ...entertainment.map((e) => ({
+    vault: 'entertainment',
+    vaultName: '娱乐仓',
+    href: `/entertainment/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
   ...demands.map((e) => ({
     vault: 'demands',
     vaultName: '需求仓',
@@ -56,7 +65,7 @@ const index = [
 const vaultHint = VAULTS.map((v) => v.nameZh).join(' / ');
 ---
 
-<BaseLayout title="搜索 · 新生活指南" description="搜索五仓条目">
+<BaseLayout title="搜索 · 新生活指南" description="搜索六仓条目">
   <section class="page-pad pt-8 pb-6 sm:pt-12 sm:pb-8">
     <h1 class="mt-0 mb-4 font-display text-3xl sm:text-4xl tracking-tight">搜索</h1>
     <SearchBox autofocus />
