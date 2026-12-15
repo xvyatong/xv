@@ -1,66 +1,17 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import SearchBox from '../../components/SearchBox.astro';
-import { VAULTS } from '../../lib/vaults';
+import { displayTitle, entryHref, publishedEntries } from '../../lib/content';
+import { VAULTS, vaultById } from '../../lib/vaults';
 
-const tools = await getCollection('tools');
-const materials = await getCollection('materials');
-const ideas = await getCollection('ideas');
-const experience = await getCollection('experience');
-const entertainment = await getCollection('entertainment');
-const demands = await getCollection('demands');
-
-const index = [
-  ...tools.map((e) => ({
-    vault: 'tools',
-    vaultName: '工具仓',
-    href: `/tools/${e.data.slug}/`,
-    title: e.data.name_zh,
-    summary: e.data.summary_zh,
-    tags: e.data.tags,
-  })),
-  ...materials.map((e) => ({
-    vault: 'materials',
-    vaultName: '资料仓',
-    href: `/materials/${e.data.slug}/`,
-    title: e.data.name_zh,
-    summary: e.data.summary_zh,
-    tags: e.data.tags,
-  })),
-  ...ideas.map((e) => ({
-    vault: 'ideas',
-    vaultName: '创意仓',
-    href: `/ideas/${e.data.slug}/`,
-    title: e.data.name_zh,
-    summary: e.data.summary_zh,
-    tags: e.data.tags,
-  })),
-  ...experience.map((e) => ({
-    vault: 'experience',
-    vaultName: '经验仓',
-    href: `/experience/${e.data.slug}/`,
-    title: e.data.name_zh,
-    summary: e.data.summary_zh,
-    tags: e.data.tags,
-  })),
-  ...entertainment.map((e) => ({
-    vault: 'entertainment',
-    vaultName: '娱乐仓',
-    href: `/entertainment/${e.data.slug}/`,
-    title: e.data.name_zh,
-    summary: e.data.summary_zh,
-    tags: e.data.tags,
-  })),
-  ...demands.map((e) => ({
-    vault: 'demands',
-    vaultName: '需求仓',
-    href: `/demands/${e.data.slug}/`,
-    title: e.data.title_zh,
-    summary: e.data.summary_zh,
-    tags: e.data.tags,
-  })),
-];
+const index = publishedEntries().map((entry) => ({
+  vault: entry.vault,
+  vaultName: vaultById(entry.vault).nameZh,
+  href: entryHref(entry),
+  title: displayTitle(entry),
+  summary: entry.summary_zh,
+  tags: entry.tags,
+}));
 
 const vaultHint = VAULTS.map((v) => v.nameZh).join(' / ');
 ---

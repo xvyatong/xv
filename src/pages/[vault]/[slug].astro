@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { displayTitle, publishedByVault, publishedEntries } from '../../lib/content';
+import { vaultById, type VaultId } from '../../lib/vaults';
+import { renderDetail } from '../../../templates/index.mjs';
+
+export function getStaticPaths() {
+  return publishedEntries().map((entry) => ({
+    params: { vault: entry.vault, slug: entry.slug },
+  }));
+}
+
+const vault = vaultById(Astro.params.vault as VaultId);
+const entry = publishedByVault(vault.id).find((item) => item.slug === Astro.params.slug);
+const peers = publishedByVault(vault.id).map((item) => item.id);
+const html = entry ? renderDetail(entry, { peerIds: peers }) : '';
+---
+
+<BaseLayout title={entry ? `${displayTitle(entry)} · ${vault.nameZh}` : vault.nameZh} description={entry?.summary_zh || vault.blurb}>
+  {
+    entry ? (
+      <div set:html={html} />
+    ) : (
+      <p class="page-pad pt-12 text-[var(--color-ink-soft)]">这条还没发布。</p>
+    )
+  }
+</BaseLayout>

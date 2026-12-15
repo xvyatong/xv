@@ -1,0 +1,36 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import TagFilter from '../../components/TagFilter.astro';
+import { publishedByVault } from '../../lib/content';
+import { VAULTS, vaultById, type VaultId } from '../../lib/vaults';
+import { renderList } from '../../../templates/index.mjs';
+
+export function getStaticPaths() {
+  return VAULTS.map((vault) => ({ params: { vault: vault.id } }));
+}
+
+const vault = vaultById(Astro.params.vault as VaultId);
+const entries = publishedByVault(vault.id);
+const tags = [...new Set(entries.flatMap((entry) => entry.tags))].sort((a, b) =>
+  a.localeCompare(b, 'zh-CN'),
+);
+const html = renderList(vault.id, entries);
+---
+
+<BaseLayout title={`${vault.nameZh} · 新生活指南`} description={vault.blurb}>
+  <section class="page-pad pt-8 pb-6 sm:pt-12 sm:pb-8">
+    <p class="m-0 text-xs tracking-[0.14em] uppercase text-[var(--color-ink-soft)]">{vault.nameEn}</p>
+    <h1 class="mt-2 mb-2 font-display text-3xl sm:text-4xl tracking-tight">{vault.nameZh}</h1>
+    <p class:list={['mt-0 max-w-2xl text-[var(--color-ink-soft)]', vault.id === 'demands' ? 'mb-2' : 'mb-6']}>{vault.blurb}</p>
+    {
+      vault.id === 'demands' && (
+        <p class="mt-0 mb-6 max-w-2xl text-sm text-[var(--color-ink-soft)]">
+          只由 agent / 爬虫写入。点赞记在单独的计数里，按赞排名，不改内容，也不重建整站。
+        </p>
+      )
+    }
+    <TagFilter tags={tags} />
+  </section>
+
+  <section class="page-pad pb-12 sm:pb-16 grid gap-3 sm:gap-4" data-rank-list set:html={html} />
+</BaseLayout>
