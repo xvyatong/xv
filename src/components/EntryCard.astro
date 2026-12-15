@@ -1,0 +1,75 @@
+---
+interface Props {
+  href: string;
+  title: string;
+  summary: string;
+  tags: string[];
+  meta?: string;
+  rank?: number;
+  heat?: number;
+  entryId?: string;
+  showLike?: boolean;
+}
+
+const {
+  href,
+  title,
+  summary,
+  tags,
+  meta,
+  rank,
+  heat,
+  entryId,
+  showLike = false,
+} = Astro.props;
+---
+
+<article
+  class="rounded-2xl border border-[var(--color-line)] bg-white/55 px-5 py-5"
+  data-entry-tags={tags.join(',')}
+  data-entry-id={entryId}
+>
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-2">
+        {
+          typeof rank === 'number' && (
+            <span class="inline-flex size-7 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--color-jade)_14%,white)] text-xs font-medium text-[var(--color-jade-deep)]">
+              {rank}
+            </span>
+          )
+        }
+        <h2 class="m-0 font-display text-xl tracking-tight">
+          <a href={href} class="no-underline hover:text-[var(--color-jade-deep)] transition-colors">
+            {title}
+          </a>
+        </h2>
+      </div>
+      <p class="mt-2 mb-0 text-sm leading-relaxed text-[var(--color-ink-soft)]">
+        {summary}
+      </p>
+    </div>
+    {
+      showLike && typeof heat === 'number' && entryId && (
+        <button
+          type="button"
+          class="like-btn shrink-0 rounded-xl border border-[var(--color-line)] bg-white/80 px-3 py-2 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)]"
+          data-like-id={entryId}
+          data-seed-heat={heat}
+          aria-pressed="false"
+        >
+          <span data-like-label>赞</span>
+          <span class="ml-1 tabular-nums" data-like-heat>{heat}</span>
+        </button>
+      )
+    }
+  </div>
+  <div class="mt-4 flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-soft)]">
+    {
+      tags.map((tag) => (
+        <span class="rounded-md bg-[var(--color-fog)]/70 px-2 py-1">{tag}</span>
+      ))
+    }
+    {meta && <span class="opacity-80">{meta}</span>}
+  </div>
+</article>

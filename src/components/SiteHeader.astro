@@ -1,0 +1,33 @@
+---
+import { SITE, VAULTS } from '../lib/vaults';
+
+const path = Astro.url.pathname;
+---
+
+<header class="w-full border-b border-[var(--color-line)]/80 backdrop-blur-sm bg-[color-mix(in_oklab,var(--color-paper)_72%,transparent)]">
+  <div class="mx-auto max-w-5xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+    <a href="/" class="group no-underline">
+      <span class="font-display text-lg tracking-tight text-[var(--color-ink)] group-hover:text-[var(--color-jade-deep)] transition-colors">
+        {SITE.nameZh}
+      </span>
+      <span class="ml-2 text-xs tracking-[0.08em] uppercase text-[var(--color-ink-soft)]">
+        {SITE.nameEn}
+      </span>
+    </a>
+    <nav class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--color-ink-soft)]" aria-label="主导航">
+      {
+        VAULTS.map((vault) => (
+          <a
+            href={vault.href}
+            class:list={[
+              'no-underline hover:text-[var(--color-jade-deep)] transition-colors',
+              path.startsWith(vault.href) && 'text-[var(--color-jade-deep)] font-medium',
+            ]}
+          >
+            {vault.nameZh}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+</header>

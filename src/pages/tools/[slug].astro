@@ -1,0 +1,79 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('tools');
+  return entries.map((entry) => ({
+    params: { slug: entry.data.slug },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const statusLabel: Record<string, string> = {
+  ready: '可用',
+  trying: '尝试中',
+  planned: '规划中',
+  unsupported: '暂不支持',
+  failed: '未成功',
+};
+---
+
+<BaseLayout title={`${entry.data.name_zh} · 工具仓`} description={entry.data.summary_zh}>
+  <article class="mx-auto max-w-3xl px-5 pt-12 pb-16">
+    <p class="m-0 text-sm">
+      <a href="/tools/" class="text-[var(--color-jade-deep)] no-underline hover:underline">工具仓</a>
+      <span class="text-[var(--color-ink-soft)]"> / </span>
+    </p>
+    <h1 class="mt-3 mb-3 font-display text-4xl tracking-tight">{entry.data.name_zh}</h1>
+    {
+      entry.data.name_en && (
+        <p class="mt-0 mb-4 text-[var(--color-ink-soft)]">{entry.data.name_en}</p>
+      )
+    }
+    <p class="mt-0 mb-6 text-lg leading-relaxed text-[var(--color-ink-soft)]">
+      {entry.data.summary_zh}
+    </p>
+
+    <div class="mb-8 flex flex-wrap gap-2 text-xs">
+      <span class="rounded-md bg-[var(--color-fog)]/80 px-2 py-1">{entry.data.kind}</span>
+      {
+        entry.data.tags.map((tag) => (
+          <span class="rounded-md bg-[var(--color-fog)]/80 px-2 py-1">{tag}</span>
+        ))
+      }
+      <span class="rounded-md bg-[var(--color-fog)]/80 px-2 py-1">
+        更新 {entry.data.updated.toISOString().slice(0, 10)}
+      </span>
+    </div>
+
+    {
+      entry.data.artifacts.length > 0 && (
+        <section class="mb-10">
+          <h2 class="mt-0 mb-3 font-display text-xl">形态</h2>
+          <ul class="m-0 list-none p-0 grid gap-2">
+            {entry.data.artifacts.map((artifact) => (
+              <li class="rounded-xl border border-[var(--color-line)] bg-white/55 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {artifact.type}
+                  <span class="text-[var(--color-ink-soft)]"> · {statusLabel[artifact.status] ?? artifact.status}</span>
+                </span>
+                {artifact.href ? (
+                  <a href={artifact.href} class="text-[var(--color-jade-deep)]">打开</a>
+                ) : (
+                  <span class="text-[var(--color-ink-soft)]">暂无下载 / 链接</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    <div class="prose-nlg text-[var(--color-ink)] leading-relaxed [&_h2]:font-display [&_h2]:text-xl [&_h2]:mt-8 [&_h2]:mb-3 [&_p]:my-3 [&_ul]:my-3 [&_pre]:rounded-xl [&_pre]:bg-[var(--color-ink)] [&_pre]:text-[var(--color-paper)] [&_pre]:p-4 [&_pre]:overflow-x-auto [&_code]:text-sm">
+      <Content />
+    </div>
+  </article>
+</BaseLayout>

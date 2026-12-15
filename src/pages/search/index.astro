@@ -1,0 +1,123 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SearchBox from '../../components/SearchBox.astro';
+import { VAULTS } from '../../lib/vaults';
+
+const tools = await getCollection('tools');
+const materials = await getCollection('materials');
+const demands = await getCollection('demands');
+
+const index = [
+  ...tools.map((e) => ({
+    vault: 'tools',
+    vaultName: '工具仓',
+    href: `/tools/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...materials.map((e) => ({
+    vault: 'materials',
+    vaultName: '资料仓',
+    href: `/materials/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...demands.map((e) => ({
+    vault: 'demands',
+    vaultName: '需求仓',
+    href: `/demands/${e.data.slug}/`,
+    title: e.data.title_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+];
+
+const q = Astro.url.searchParams.get('q')?.trim() ?? '';
+---
+
+<BaseLayout title="搜索 · 新生活指南" description="搜索工具仓、资料仓与需求仓">
+  <section class="mx-auto max-w-5xl px-5 pt-12 pb-8">
+    <h1 class="mt-0 mb-4 font-display text-4xl tracking-tight">搜索</h1>
+    <SearchBox autofocus />
+    <p class="mt-4 mb-0 text-sm text-[var(--color-ink-soft)]" data-search-status>
+      {
+        q
+          ? `查询「${q}」`
+          : `可在 ${VAULTS.map((v) => v.nameZh).join(' / ')} 中检索标题、摘要与标签`
+      }
+    </p>
+  </section>
+
+  <section class="mx-auto max-w-5xl px-5 pb-16 grid gap-3" data-search-results></section>
+
+  <script is:inline define:vars={{ index, initialQuery: q }}>
+    const list = document.querySelector('[data-search-results]');
+    const status = document.querySelector('[data-search-status]');
+    const input = document.querySelector('#site-search');
+
+    function normalize(text) {
+      return String(text || '').toLowerCase();
+    }
+
+    function match(entry, query) {
+      if (!query) return true;
+      const hay = normalize([entry.title, entry.summary, entry.tags.join(' '), entry.vaultName].join(' '));
+      return query.split(/\s+/).every((part) => hay.includes(part));
+    }
+
+    function render(query) {
+      const qn = normalize(query).trim();
+      const hits = index.filter((entry) => match(entry, qn));
+      if (status) {
+        status.textContent = qn
+          ? `「${query}」共 ${hits.length} 条`
+          : `输入关键词以筛选 ${index.length} 条条目`;
+      }
+      if (!list) return;
+      if (!qn) {
+        list.innerHTML = hits
+          .slice(0, 12)
+          .map(
+            (entry) => `
+          <a href="${entry.href}" class="block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-5 py-4 hover:border-[var(--color-jade)] transition">
+            <div class="text-xs uppercase tracking-[0.12em] text-[var(--color-ink-soft)]">${entry.vaultName}</div>
+            <div class="mt-1 font-display text-xl text-[var(--color-ink)]">${entry.title}</div>
+            <div class="mt-1 text-sm text-[var(--color-ink-soft)]">${entry.summary}</div>
+          </a>`,
+          )
+          .join('');
+        return;
+      }
+      if (!hits.length) {
+        list.innerHTML = `<p class="text-[var(--color-ink-soft)]">没有匹配条目。</p>`;
+        return;
+      }
+      list.innerHTML = hits
+        .map(
+          (entry) => `
+        <a href="${entry.href}" class="block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-5 py-4 hover:border-[var(--color-jade)] transition">
+          <div class="text-xs uppercase tracking-[0.12em] text-[var(--color-ink-soft)]">${entry.vaultName}</div>
+          <div class="mt-1 font-display text-xl text-[var(--color-ink)]">${entry.title}</div>
+          <div class="mt-1 text-sm text-[var(--color-ink-soft)]">${entry.summary}</div>
+        </a>`,
+        )
+        .join('');
+    }
+
+    render(initialQuery);
+    if (input instanceof HTMLInputElement) {
+      input.value = initialQuery;
+      input.addEventListener('input', () => {
+        const next = input.value.trim();
+        const url = new URL(window.location.href);
+        if (next) url.searchParams.set('q', next);
+        else url.searchParams.delete('q');
+        history.replaceState({}, '', url);
+        render(next);
+      });
+    }
+  </script>
+</BaseLayout>

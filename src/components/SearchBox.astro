@@ -1,0 +1,54 @@
+---
+interface Props {
+  placeholder?: string;
+  autofocus?: boolean;
+  large?: boolean;
+}
+
+const {
+  placeholder = '搜索工具、资料、需求…',
+  autofocus = false,
+  large = false,
+} = Astro.props;
+---
+
+<form
+  action="/search/"
+  method="get"
+  class:list={[
+    'w-full',
+    large ? 'max-w-xl' : 'max-w-md',
+  ]}
+  role="search"
+>
+  <label class="sr-only" for="site-search">搜索</label>
+  <div
+    class:list={[
+      'flex items-center gap-2 rounded-xl border border-[var(--color-line)] bg-white/70 shadow-[0_10px_30px_-24px_rgba(21,36,31,0.55)] backdrop-blur-sm focus-within:border-[var(--color-jade)] focus-within:ring-2 focus-within:ring-[color-mix(in_oklab,var(--color-jade)_25%,transparent)] transition',
+      large ? 'px-4 py-3' : 'px-3 py-2',
+    ]}
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      class="size-4 shrink-0 text-[var(--color-ink-soft)]"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+    >
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="M20 20l-3.2-3.2" stroke-linecap="round"></path>
+    </svg>
+    <input
+      id="site-search"
+      name="q"
+      type="search"
+      placeholder={placeholder}
+      autofocus={autofocus}
+      class:list={[
+        'w-full bg-transparent outline-none text-[var(--color-ink)] placeholder:text-[var(--color-ink-soft)]/70',
+        large ? 'text-base' : 'text-sm',
+      ]}
+    />
+  </div>
+</form>

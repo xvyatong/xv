@@ -1,0 +1,70 @@
+---
+interface Props {
+  tags: string[];
+}
+
+const { tags } = Astro.props;
+---
+
+{
+  tags.length > 0 && (
+    <div class="flex flex-wrap gap-2" data-tag-filter role="group" aria-label="按标签筛选">
+      <button
+        type="button"
+        data-tag="__all"
+        class="tag-chip is-active rounded-lg border border-[var(--color-line)] bg-white/60 px-3 py-1.5 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)]"
+      >
+        全部
+      </button>
+      {tags.map((tag) => (
+        <button
+          type="button"
+          data-tag={tag}
+          class="tag-chip rounded-lg border border-[var(--color-line)] bg-white/60 px-3 py-1.5 text-sm text-[var(--color-ink)] transition hover:border-[var(--color-jade)]"
+        >
+          {tag}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  .tag-chip.is-active {
+    background: color-mix(in oklab, var(--color-jade) 14%, white);
+    border-color: color-mix(in oklab, var(--color-jade) 45%, var(--color-line));
+    color: var(--color-jade-deep);
+    font-weight: 500;
+  }
+</style>
+
+<script>
+  function initTagFilter() {
+    const root = document.querySelector('[data-tag-filter]');
+    if (!root) return;
+
+    const chips = [...root.querySelectorAll<HTMLButtonElement>('.tag-chip')];
+    const items = [...document.querySelectorAll<HTMLElement>('[data-entry-tags]')];
+
+    function apply(tag: string) {
+      chips.forEach((chip) => {
+        chip.classList.toggle('is-active', chip.dataset.tag === tag);
+      });
+      items.forEach((item) => {
+        const tags = (item.dataset.entryTags || '').split(',').filter(Boolean);
+        const show = tag === '__all' || tags.includes(tag);
+        item.hidden = !show;
+      });
+    }
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const chip = target?.closest<HTMLButtonElement>('.tag-chip');
+      if (!chip?.dataset.tag) return;
+      apply(chip.dataset.tag);
+    });
+  }
+
+  initTagFilter();
+  document.addEventListener('astro:page-load', initTagFilter);
+</script>
