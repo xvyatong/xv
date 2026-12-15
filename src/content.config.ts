@@ -15,23 +15,27 @@ const sourceSchema = z
   })
   .optional();
 
+const namedEntryBase = {
+  id: z.string(),
+  slug: z.string(),
+  name_zh: z.string(),
+  name_en: z.string().optional().default(''),
+  summary_zh: z.string(),
+  tags: z.array(z.string()).min(1),
+  tag_source: z.enum(['manual', 'auto', 'mixed']).default('manual'),
+  source: sourceSchema,
+  related: z.array(z.string()).default([]),
+  updated: z.coerce.date(),
+};
+
 const tools = defineCollection({
   loader: glob({ base: './src/content/tools', pattern: '**/*.{md,mdx}' }),
   schema: z.object({
     vault: z.literal('tools'),
-    id: z.string(),
-    slug: z.string(),
-    name_zh: z.string(),
-    name_en: z.string().optional().default(''),
-    summary_zh: z.string(),
+    ...namedEntryBase,
     kind: z.enum(['tool', 'script', 'idea']),
-    tags: z.array(z.string()).min(1),
-    tag_source: z.enum(['manual', 'auto', 'mixed']).default('manual'),
     artifacts: z.array(artifactSchema).default([]),
     privacy: z.string().optional().default(''),
-    source: sourceSchema,
-    related: z.array(z.string()).default([]),
-    updated: z.coerce.date(),
   }),
 });
 
@@ -39,18 +43,29 @@ const materials = defineCollection({
   loader: glob({ base: './src/content/materials', pattern: '**/*.{md,mdx}' }),
   schema: z.object({
     vault: z.literal('materials'),
-    id: z.string(),
-    slug: z.string(),
-    name_zh: z.string(),
-    name_en: z.string().optional().default(''),
-    summary_zh: z.string(),
+    ...namedEntryBase,
     kind: z.enum(['skill', 'prompt', 'project', 'tip', 'reference']),
-    tags: z.array(z.string()).min(1),
-    tag_source: z.enum(['manual', 'auto', 'mixed']).default('manual'),
     body_path: z.string().optional().default(''),
-    source: sourceSchema,
-    related: z.array(z.string()).default([]),
-    updated: z.coerce.date(),
+  }),
+});
+
+const ideas = defineCollection({
+  loader: glob({ base: './src/content/ideas', pattern: '**/*.{md,mdx}' }),
+  schema: z.object({
+    vault: z.literal('ideas'),
+    ...namedEntryBase,
+    kind: z.enum(['concept', 'sketch', 'prompt-seed', 'other']),
+    body_path: z.string().optional().default(''),
+  }),
+});
+
+const experience = defineCollection({
+  loader: glob({ base: './src/content/experience', pattern: '**/*.{md,mdx}' }),
+  schema: z.object({
+    vault: z.literal('experience'),
+    ...namedEntryBase,
+    kind: z.enum(['lesson', 'case', 'reflection', 'practice']),
+    body_path: z.string().optional().default(''),
   }),
 });
 
@@ -74,4 +89,4 @@ const demands = defineCollection({
   }),
 });
 
-export const collections = { tools, materials, demands };
+export const collections = { tools, materials, ideas, experience, demands };

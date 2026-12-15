@@ -6,6 +6,8 @@ import { VAULTS } from '../../lib/vaults';
 
 const tools = await getCollection('tools');
 const materials = await getCollection('materials');
+const ideas = await getCollection('ideas');
+const experience = await getCollection('experience');
 const demands = await getCollection('demands');
 
 const index = [
@@ -25,6 +27,22 @@ const index = [
     summary: e.data.summary_zh,
     tags: e.data.tags,
   })),
+  ...ideas.map((e) => ({
+    vault: 'ideas',
+    vaultName: '创意仓',
+    href: `/ideas/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...experience.map((e) => ({
+    vault: 'experience',
+    vaultName: '经验仓',
+    href: `/experience/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
   ...demands.map((e) => ({
     vault: 'demands',
     vaultName: '需求仓',
@@ -38,7 +56,7 @@ const index = [
 const vaultHint = VAULTS.map((v) => v.nameZh).join(' / ');
 ---
 
-<BaseLayout title="搜索 · 新生活指南" description="搜索工具仓、资料仓与需求仓">
+<BaseLayout title="搜索 · 新生活指南" description="搜索五仓条目">
   <section class="mx-auto max-w-5xl px-5 pt-12 pb-8">
     <h1 class="mt-0 mb-4 font-display text-4xl tracking-tight">搜索</h1>
     <SearchBox autofocus />

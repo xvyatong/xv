@@ -1,5 +1,6 @@
-export type VaultId = 'tools' | 'materials' | 'demands';
+export type VaultId = 'tools' | 'materials' | 'ideas' | 'experience' | 'demands';
 
+/** Locked order: 工具仓 → 资料仓 → 创意仓 → 经验仓 → 需求仓 */
 export const VAULTS = [
   {
     id: 'tools' as const,
@@ -14,6 +15,20 @@ export const VAULTS = [
     nameEn: 'Materials',
     href: '/materials/',
     blurb: 'skills、prompts、项目摘要、窍门与参考',
+  },
+  {
+    id: 'ideas' as const,
+    nameZh: '创意仓',
+    nameEn: 'Ideas',
+    href: '/ideas/',
+    blurb: '灵感、概念与可展开的创意草稿',
+  },
+  {
+    id: 'experience' as const,
+    nameZh: '经验仓',
+    nameEn: 'Experience',
+    href: '/experience/',
+    blurb: '做过之后留下的教训、案例与实践笔记',
   },
   {
     id: 'demands' as const,
@@ -31,6 +46,6 @@ export function vaultById(id: VaultId) {
 export const SITE = {
   nameZh: '新生活指南',
   nameEn: 'New Living Guide',
-  tagline: '工具能用、资料能查、需求看热度',
-  taglineEn: 'Things to use, knowledge to read, ranked wishes to boost',
+  tagline: '工具能用、资料能查、创意可记、经验可复盘、需求看热度',
+  taglineEn: 'Tools, materials, ideas, experience, and ranked demands',
 } as const;
