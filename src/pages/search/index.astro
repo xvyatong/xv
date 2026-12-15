@@ -1,0 +1,140 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SearchBox from '../../components/SearchBox.astro';
+import { VAULTS } from '../../lib/vaults';
+
+const tools = await getCollection('tools');
+const materials = await getCollection('materials');
+const ideas = await getCollection('ideas');
+const experience = await getCollection('experience');
+const demands = await getCollection('demands');
+
+const index = [
+  ...tools.map((e) => ({
+    vault: 'tools',
+    vaultName: '工具仓',
+    href: `/tools/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...materials.map((e) => ({
+    vault: 'materials',
+    vaultName: '资料仓',
+    href: `/materials/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...ideas.map((e) => ({
+    vault: 'ideas',
+    vaultName: '创意仓',
+    href: `/ideas/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...experience.map((e) => ({
+    vault: 'experience',
+    vaultName: '经验仓',
+    href: `/experience/${e.data.slug}/`,
+    title: e.data.name_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+  ...demands.map((e) => ({
+    vault: 'demands',
+    vaultName: '需求仓',
+    href: `/demands/${e.data.slug}/`,
+    title: e.data.title_zh,
+    summary: e.data.summary_zh,
+    tags: e.data.tags,
+  })),
+];
+
+const vaultHint = VAULTS.map((v) => v.nameZh).join(' / ');
+---
+
+<BaseLayout title="搜索 · 新生活指南" description="搜索五仓条目">
+  <section class="page-pad pt-8 pb-6 sm:pt-12 sm:pb-8">
+    <h1 class="mt-0 mb-4 font-display text-3xl sm:text-4xl tracking-tight">搜索</h1>
+    <SearchBox autofocus />
+    <p class="mt-4 mb-0 text-sm text-[var(--color-ink-soft)]" data-search-status>
+      可在 {vaultHint} 中检索标题、摘要与标签
+    </p>
+  </section>
+
+  <section class="page-pad pb-12 sm:pb-16 grid gap-3" data-search-results></section>
+
+  <script is:inline define:vars={{ index, vaultHint }}>
+    const list = document.querySelector('[data-search-results]');
+    const status = document.querySelector('[data-search-status]');
+    const input = document.querySelector('#site-search');
+
+    function readQueryFromUrl() {
+      return new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
+    }
+
+    function normalize(text) {
+      return String(text || '').toLowerCase();
+    }
+
+    function match(entry, query) {
+      if (!query) return true;
+      const hay = normalize([entry.title, entry.summary, entry.tags.join(' '), entry.vaultName].join(' '));
+      return query.split(/\s+/).every((part) => hay.includes(part));
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function cardHtml(entry) {
+      return `
+        <a href="${escapeHtml(entry.href)}" class="block no-underline rounded-2xl border border-[var(--color-line)] bg-white/55 px-4 py-4 sm:px-5 hover:border-[var(--color-jade)] transition">
+          <div class="text-xs uppercase tracking-[0.12em] text-[var(--color-ink-soft)]">${escapeHtml(entry.vaultName)}</div>
+          <div class="mt-1 font-display text-lg sm:text-xl text-[var(--color-ink)] break-words">${escapeHtml(entry.title)}</div>
+          <div class="mt-1 text-sm text-[var(--color-ink-soft)]">${escapeHtml(entry.summary)}</div>
+        </a>`;
+    }
+
+    function render(query) {
+      const qn = normalize(query).trim();
+      const hits = index.filter((entry) => match(entry, qn));
+      if (status) {
+        status.textContent = qn
+          ? `「${query}」共 ${hits.length} 条`
+          : `可在 ${vaultHint} 中检索标题、摘要与标签（共 ${index.length} 条）`;
+      }
+      if (!list) return;
+      if (!qn) {
+        list.innerHTML = hits.slice(0, 12).map(cardHtml).join('');
+        return;
+      }
+      if (!hits.length) {
+        list.innerHTML = `<p class="text-[var(--color-ink-soft)]">没有匹配条目。</p>`;
+        return;
+      }
+      list.innerHTML = hits.map(cardHtml).join('');
+    }
+
+    const initialQuery = readQueryFromUrl();
+    render(initialQuery);
+    if (input instanceof HTMLInputElement) {
+      input.value = initialQuery;
+      input.addEventListener('input', () => {
+        const next = input.value.trim();
+        const url = new URL(window.location.href);
+        if (next) url.searchParams.set('q', next);
+        else url.searchParams.delete('q');
+        history.replaceState({}, '', url);
+        render(next);
+      });
+    }
+  </script>
+</BaseLayout>

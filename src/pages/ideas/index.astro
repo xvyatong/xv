@@ -1,0 +1,38 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import TagFilter from '../../components/TagFilter.astro';
+import EntryCard from '../../components/EntryCard.astro';
+import { vaultById } from '../../lib/vaults';
+
+const vault = vaultById('ideas');
+const entries = (await getCollection('ideas')).sort(
+  (a, b) => b.data.updated.valueOf() - a.data.updated.valueOf(),
+);
+const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) =>
+  a.localeCompare(b, 'zh-CN'),
+);
+---
+
+<BaseLayout title={`${vault.nameZh} · 新生活指南`} description={vault.blurb}>
+  <section class="page-pad pt-8 pb-6 sm:pt-12 sm:pb-8">
+    <p class="m-0 text-xs tracking-[0.14em] uppercase text-[var(--color-ink-soft)]">{vault.nameEn}</p>
+    <h1 class="mt-2 mb-2 font-display text-3xl sm:text-4xl tracking-tight">{vault.nameZh}</h1>
+    <p class="mt-0 mb-6 max-w-2xl text-[var(--color-ink-soft)]">{vault.blurb}</p>
+    <TagFilter tags={tags} />
+  </section>
+
+  <section class="page-pad pb-12 sm:pb-16 grid gap-3 sm:gap-4">
+    {
+      entries.map((entry) => (
+        <EntryCard
+          href={`/ideas/${entry.data.slug}/`}
+          title={entry.data.name_zh}
+          summary={entry.data.summary_zh}
+          tags={entry.data.tags}
+          meta={`${entry.data.kind} · ${entry.data.updated.toISOString().slice(0, 10)}`}
+        />
+      ))
+    }
+  </section>
+</BaseLayout>
