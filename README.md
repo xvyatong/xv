@@ -6,6 +6,8 @@
 
 访客站只读内容。管理站单独进程，口令登录后改同一份 JSON。点赞记在另一份小文件里，不改内容，也不因此重建整站。
 
+AI 运维入口：[docs/ai-project-handbook.md](docs/ai-project-handbook.md)（域名部署见同目录下的部署手册与双域名配置）。
+
 ## 怎么在本机打开
 
 ```bash
