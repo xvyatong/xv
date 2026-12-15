@@ -22,6 +22,7 @@ data/likes.json
 data/audit.log
 data/*.tmp
 backups/
+.admin-private/
 
 # macOS-specific files
 .DS_Store

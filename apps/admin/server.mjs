@@ -3,10 +3,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { editPage, listPage, loginPage, page, previewPage } from './html.mjs';
+import { createCrawler } from './crawler.mjs';
+import { editPage, loginPage, page, previewPage } from './html.mjs';
 import { readEntries } from '../../shared/entries.mjs';
 import { saveEntry } from '../../shared/entries-write.mjs';
-import { auditFile, entriesFile, templatesDir } from '../../shared/paths.mjs';
+import {
+  assertDistinctDataFiles, assertEntriesExist, auditFile, backupsDir, crawlerFile,
+  entriesFile, likesFile, repoRoot, requiresExternalData, templatesDir,
+} from '../../shared/paths.mjs';
 import { escapeHtml } from '../../shared/html.mjs';
 
 const COOKIE = 'nlg_admin_session';
@@ -16,12 +20,27 @@ const fails = new Map();
 export function createAdminServer(opts = {}) {
   const password = opts.password ?? process.env.ADMIN_PASSWORD ?? '';
   const secret = opts.secret ?? process.env.ADMIN_SESSION_SECRET ?? '';
-  const file = opts.entriesFile || entriesFile();
-  const auditPath = opts.auditFile || auditFile();
+  const file = entriesFile({ value: opts.entriesFile });
+  const auditPath = auditFile({ value: opts.auditFile });
+  const stateFile = crawlerFile({ value: opts.crawlerFile });
+  const backupDir = backupsDir({ value: opts.crawlerBackupDir });
+  const strict = requiresExternalData();
+  // The backend need not have access to visitor likes on a separate server.
+  const likesPath = !strict || process.env.NLG_LIKES_PATH ? likesFile() : null;
   const secure = (opts.secure ?? process.env.ADMIN_COOKIE_SECURE) === '1';
   if (password.length < 8 || secret.length < 16) {
     throw new Error('需要 ADMIN_PASSWORD（至少 8 位）和 ADMIN_SESSION_SECRET（至少 16 位）');
   }
+  if ([file, auditPath, likesPath].includes(stateFile) ||
+      ['public', 'dist', 'src'].some((dir) => stateFile.startsWith(`${path.join(repoRoot, dir)}${path.sep}`))) {
+    throw new Error('爬虫数据必须与内容、点赞、审计和公开站目录分开。');
+  }
+  if (strict) {
+    assertDistinctDataFiles([file, auditPath, stateFile, ...(likesPath ? [likesPath] : [])]);
+    assertEntriesExist(file);
+  }
+  const crawler = createCrawler({ stateFile, entriesFile: file, backupDir, transport: opts.crawlerTransport,
+    allowedHosts: opts.crawlerAllowedHosts ?? process.env.NLG_CRAWLER_ALLOWED_HOSTS });
 
   return http.createServer(async (req, res) => {
     try {
@@ -46,6 +65,20 @@ export function createAdminServer(opts = {}) {
         redirect(res, '/login');
         return;
       }
+      if (url.pathname === '/crawler' || url.pathname.startsWith('/crawler/')) {
+        const form = req.method === 'POST' ? await readForm(req) : null;
+        if (form && !safeEqual(form.csrf || '', session.csrf)) {
+          sendHtml(res, 403, page({ title: '拒绝', session, body: '<p>会话已失效，请重新登录。</p>' }));
+          return;
+        }
+        const result = await crawler({
+          url, method: req.method, session, form,
+          audit: (event, detail = '') => audit(auditPath, event, `${clientIp(req)} ${detail}`),
+        });
+        if (result.location) redirect(res, result.location);
+        else sendHtml(res, result.status || 200, result.html);
+        return;
+      }
       if (url.pathname === '/logout' && req.method === 'POST') {
         const form = await readForm(req);
         if (!safeEqual(form.csrf || '', session.csrf)) {
@@ -57,8 +90,7 @@ export function createAdminServer(opts = {}) {
         return;
       }
       if (url.pathname === '/' && req.method === 'GET') {
-        const vault = url.searchParams.get('vault') || '';
-        sendHtml(res, 200, listPage(readEntries(file), session, SLUG.test(vault) ? vault : ''));
+        redirect(res, `/crawler${url.search}`);
         return;
       }
       if (url.pathname === '/edit' && req.method === 'GET') {
@@ -313,7 +345,7 @@ function readForm(req) {
     });
     req.on('end', () => {
       const params = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-      resolve(Object.fromEntries(params.entries()));
+      resolve(Object.fromEntries(params));
     });
     req.on('error', reject);
   });

@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { backupsDir, entriesFile, likesFile, templatesDir } from '../shared/paths.mjs';
+import { backupsDir, entriesFile, externalPath, likesFile, requiresExternalData, templatesDir } from '../shared/paths.mjs';
 
 const dest = process.argv[2]
-  ? path.resolve(process.argv[2])
+  ? requiresExternalData() ? externalPath('备份目录', process.argv[2]) : path.resolve(process.argv[2])
   : path.join(backupsDir(), new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-'));
 
 const entries = entriesFile();

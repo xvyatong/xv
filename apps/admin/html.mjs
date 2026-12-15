@@ -8,7 +8,7 @@ import {
   PUBLISH_STATUSES,
   VAULTS,
 } from '../../shared/vaults.mjs';
-import { renderCard, renderDetail } from '../../templates/index.mjs';
+import { renderDetail } from '../../templates/index.mjs';
 
 const ADMIN_CSS = `
   :root { color-scheme: light; --ink:#15241f; --soft:#3d524a; --line:rgba(21,36,31,.14); --jade:#145249; --paper:#f4f8f6; }
@@ -30,18 +30,19 @@ const ADMIN_CSS = `
   @media (min-width: 720px) { .split { grid-template-columns: 1fr 1fr; } }
   .error { background: #fff4f0; border: 1px solid #e7b2a4; border-radius: .8rem; padding: .8rem 1rem; }
   .banner { background: white; border: 1px solid var(--line); border-radius: .8rem; padding: .8rem 1rem; }
-  .admin-item { margin: 1rem 0 1.4rem; }
-  .admin-meta { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 0 0 .4rem; font-size: .9rem; }
   fieldset { border: 1px solid var(--line); border-radius: .9rem; padding: .9rem; }
   legend { padding: 0 .3rem; }
   .foot { color: var(--soft); font-size: .85rem; padding: 2rem 0 3rem; }
   .login { width: min(28rem, calc(100% - 2rem)); margin: 8vh auto; }
 `;
 
-export function page({ title, body, session, previewCss = false }) {
+export function page({
+  title, body, session, previewCss = false, styles = '',
+  footer = '口令 + 会话只是这一版。后面换成 Passkey。这里写入共享内容 JSON；访客站只读，点赞不写进条目。',
+}) {
   const nav = session
     ? `<header>
-        <a href="/">全部条目</a>
+        <a href="/crawler">爬虫工作台</a>
         <a href="/edit">新条目</a>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}" />
@@ -60,12 +61,12 @@ export function page({ title, body, session, previewCss = false }) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@560&display=swap" rel="stylesheet" />
   ${previewCss ? '<link rel="stylesheet" href="/assets/vault.css" />' : ''}
-  <style>${ADMIN_CSS}</style>
+  <style>${ADMIN_CSS}${styles}</style>
 </head>
 <body>
   ${nav}
   <main>${body}</main>
-  <p class="foot">口令 + 会话只是这一版。后面换成 Passkey。这里写入共享内容 JSON；访客站只读，点赞不写进条目。</p>
+  <p class="foot">${escapeHtml(footer)}</p>
 </body>
 </html>`;
 }
@@ -84,31 +85,6 @@ export function loginPage(error) {
         <button class="primary" type="submit">进入</button>
       </form>
     </section>`,
-  });
-}
-
-export function listPage(entries, session, vaultFilter) {
-  const filters = [`<a href="/">全部</a>`, ...VAULTS.map((vault) => `<a href="/?vault=${vault.id}">${escapeHtml(vault.nameZh)}</a>`)].join(' · ');
-  const shown = vaultFilter ? entries.filter((entry) => entry.vault === vaultFilter) : entries;
-  const cards = shown.length
-    ? shown
-        .map((entry) => {
-          const status = PUBLISH_STATUSES.find((item) => item.id === entry.status)?.label || entry.status;
-          return `<section class="admin-item">
-            <p class="admin-meta"><strong>${escapeHtml(status)}</strong> · <a href="/edit?id=${escapeHtml(entry.id)}">编辑</a> · <a href="/preview?id=${escapeHtml(entry.id)}">预览</a></p>
-            ${renderCard(entry, { preview: true, href: `/preview?id=${encodeURIComponent(entry.id)}` })}
-          </section>`;
-        })
-        .join('\n')
-    : '<p>这一边还没有条目。</p>';
-  return page({
-    title: '条目 · 新生活指南管理',
-    session,
-    previewCss: true,
-    body: `<h1>条目</h1>
-      <p class="banner">改模板文件会同时改变这里的卡片和访客站。草稿不会出现在访客站。</p>
-      <p>${filters}</p>
-      ${cards}`,
   });
 }
 
@@ -206,21 +182,23 @@ export function previewPage(entry, session, peerIds = []) {
   });
 }
 
-function field(name, label, value, extra = '') {
+export function field(name, label, value, extra = '') {
   return `<label>${escapeHtml(label)}<input name="${escapeHtml(name)}" value="${escapeHtml(value || '')}" ${extra} /></label>`;
 }
 
-function area(name, label, value, rows) {
+export function area(name, label, value, rows) {
   return `<label>${escapeHtml(label)}<textarea name="${escapeHtml(name)}" rows="${rows}">${escapeHtml(value || '')}</textarea></label>`;
 }
 
-function select(name, label, options, current) {
+export function select(name, label, options, current) {
   const html = options
     .map(([id, text]) => `<option value="${escapeHtml(id)}"${id === current ? ' selected' : ''}>${escapeHtml(text)}</option>`)
     .join('');
-  return `<label>${escapeHtml(label)}<select name="${escapeHtml(name)}">${html}</select></label>`;
+  const id = `select-${escapeHtml(name)}`;
+  return `<label for="${id}"><span id="${id}-label">${escapeHtml(label)}</span><select id="${id}"
+    aria-labelledby="${id}-label" name="${escapeHtml(name)}">${html}</select></label>`;
 }
 
-function kindOptions(vault) {
-  return (KINDS[vault] || KINDS.tools).map((item) => [item.id, item.label]);
+export function kindOptions(vault) {
+  return (Object.hasOwn(KINDS, vault) ? KINDS[vault] : KINDS.tools).map((item) => [item.id, item.label]);
 }

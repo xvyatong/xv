@@ -139,3 +139,7 @@ export function vaultById(id) {
 export function kindLabel(vault, kind) {
   return KINDS[vault]?.find((item) => item.id === kind)?.label || kind || '';
 }
+
+export function entryTitleField(vault) {
+  return vault === 'demands' ? 'title_zh' : 'name_zh';
+}

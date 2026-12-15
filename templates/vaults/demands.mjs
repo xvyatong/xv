@@ -1,6 +1,6 @@
 import { escapeHtml, safeHttpUrl } from '../../shared/html.mjs';
 import { DEMAND_STATUSES, kindLabel } from '../../shared/vaults.mjs';
-import { renderCardFrame, renderDetailFrame, renderEmptyFrame } from '../frame.mjs';
+import { renderCardFrame, renderDetailFrame, renderEmptyFrame, sourceBlock } from '../frame.mjs';
 
 const TEMPLATE = 'demands';
 
@@ -29,7 +29,7 @@ export function renderDetail(entry, opts = {}) {
     vaultName: '需求仓',
     vaultHref: '/demands/',
     meta: kindLabel(TEMPLATE, entry.kind),
-    extras: `<p class="entry-note">这条由 ${escapeHtml(origin || '机器')} 写入${progress ? ` · ${escapeHtml(progress)}` : ''}。页面上只能点赞，不能投稿。</p>${linksBlock(entry)}`,
+    extras: `<p class="entry-note">这条由 ${escapeHtml(origin || '机器')} 写入${progress ? ` · ${escapeHtml(progress)}` : ''}。页面上只能点赞，不能投稿。</p>${sourceBlock(entry)}${linksBlock(entry)}`,
   });
 }
 

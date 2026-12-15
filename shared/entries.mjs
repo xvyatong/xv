@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { entriesFile } from './paths.mjs';
-import { VAULTS } from './vaults.mjs';
+import { VAULTS, entryTitleField } from './vaults.mjs';
 
 export function shanghaiToday(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
@@ -66,8 +66,7 @@ export function publishedByVault(vault, file = entriesFile()) {
 }
 
 export function displayTitle(entry) {
-  if (entry.vault === 'demands') return entry.title_zh || entry.name_zh || entry.slug;
-  return entry.name_zh || entry.title_zh || entry.slug;
+  return entry[entryTitleField(entry.vault)] || entry.name_zh || entry.title_zh || entry.slug;
 }
 
 export function entryHref(entry) {

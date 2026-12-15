@@ -1,0 +1,20 @@
+---
+// Temporary: do not advertise the management origin in regular public builds.
+let href: string | undefined;
+if (import.meta.env.PUBLIC_NLG_ADMIN_DEBUG === '1') {
+  try {
+    const url = new URL(import.meta.env.PUBLIC_NLG_ADMIN_URL || '');
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (!url.username && !url.password && (url.protocol === 'https:' ||
+      (import.meta.env.DEV && url.protocol === 'http:' && loopback))) href = url.href;
+  } catch {
+    // Missing or invalid setting: keep the link hidden.
+  }
+}
+---
+
+{href && (
+  <aside class="page-pad pb-5 text-sm" aria-label="临时调试">
+    <a class="underline text-[var(--color-jade-deep)]" href={href} rel="noreferrer">管理站（临时调试）</a>
+  </aside>
+)}

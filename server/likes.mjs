@@ -1,13 +1,12 @@
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { countsForPublished, vote } from '../shared/likes.mjs';
-import { likesFile } from '../shared/paths.mjs';
+import { visitorDataPaths } from '../shared/paths.mjs';
 
 const votedHeader = 'nlg_voted';
 
 export function createLikesServer(opts = {}) {
-  const file = opts.file || likesFile();
-  const entriesFile = opts.entriesFile;
+  const { file: entriesFile, likesPath: file } = visitorDataPaths({ entries: opts.entriesFile, likes: opts.file });
 
   return http.createServer(async (req, res) => {
     try {
