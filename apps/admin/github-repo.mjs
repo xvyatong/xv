@@ -69,13 +69,14 @@ function upsertQualifier(parts, name, value) {
   return [...parts.filter((part) => !part.toLowerCase().startsWith(`${name}:`)), `${name}:${value}`];
 }
 
-export function dailySearchUrl(raw, now = new Date(), page = 1) {
+export function dailySearchUrl(raw, now = new Date(), page = 1, days = ACTIVITY_DAYS) {
   const url = publicUrl(raw);
   if (!url) return '';
+  const windowDays = Number.isInteger(days) && days >= 1 && days <= 3650 ? days : ACTIVITY_DAYS;
   let parts = (url.searchParams.get('q') || '').split(/\s+/).filter(Boolean);
   parts = upsertQualifier(parts, 'fork', 'false');
   parts = upsertQualifier(parts, 'archived', 'false');
-  if (!parts.some((part) => part.toLowerCase().startsWith('pushed:'))) parts.push(`pushed:>=${pushedSince(now)}`);
+  if (!parts.some((part) => part.toLowerCase().startsWith('pushed:'))) parts.push(`pushed:>=${pushedSince(now, windowDays)}`);
   url.searchParams.set('q', parts.join(' '));
   url.searchParams.set('sort', 'stars');
   url.searchParams.set('order', 'desc');

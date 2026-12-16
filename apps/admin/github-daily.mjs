@@ -1,9 +1,9 @@
 import { ADAPTERS, collectSource } from './feed-adapters.mjs';
 import { FeedError } from './feed-fetch.mjs';
 import {
-  MAX_SEARCH_PAGES, PENDING_TARGET, candidateId, classifyGitHubError, cleanGithub, dailySearchUrl,
-  githubReadmeApi, githubRepoApi, githubRepoKey, interpretRepo, isEnglishPrimary, nextLinkCheck,
-  plainExcerpt,
+  ACTIVITY_DAYS, MAX_SEARCH_PAGES, PENDING_TARGET, candidateId, classifyGitHubError, cleanGithub,
+  dailySearchUrl, githubReadmeApi, githubRepoApi, githubRepoKey, interpretRepo, isEnglishPrimary,
+  nextLinkCheck, plainExcerpt,
 } from './github-repo.mjs';
 import { explainWithTencent } from './tencent-agent.mjs';
 import { canonicalUrl } from '../../shared/entry-duplicates.mjs';
@@ -64,9 +64,26 @@ function seenRepoKeys(state, entries) {
   return keys;
 }
 
-async function readJson(transport, url) {
-  const { text } = await transport(url, { allows: githubDailyAllows });
-  return JSON.parse(text);
+function pausedError() {
+  const error = new Error('已暂停');
+  error.code = 'MODULE_PAUSED';
+  return error;
+}
+
+function throwIfPaused(signal) {
+  if (signal?.aborted) throw pausedError();
+}
+
+async function readJson(transport, url, signal) {
+  throwIfPaused(signal);
+  try {
+    const { text } = await transport(url, { allows: githubDailyAllows, signal });
+    throwIfPaused(signal);
+    return JSON.parse(text);
+  } catch (error) {
+    if (signal?.aborted || error?.code === 'MODULE_PAUSED' || error?.code === 'ABORT_ERR') throw pausedError();
+    throw error;
+  }
 }
 
 export function readmeText(payload) {
@@ -82,20 +99,22 @@ export function readmeText(payload) {
   return '';
 }
 
-async function loadReadme(item, transport) {
+async function loadReadme(item, transport, signal) {
   const url = githubReadmeApi(item.url);
   if (!url) return '';
   try {
-    return readmeText(await readJson(transport, url));
-  } catch {
+    return readmeText(await readJson(transport, url, signal));
+  } catch (error) {
+    if (error?.code === 'MODULE_PAUSED') throw error;
     return '';
   }
 }
 
-export async function describeCandidate(item, transport, explain) {
+export async function describeCandidate(item, transport, explain, signal) {
+  throwIfPaused(signal);
   const github = item.github || {};
   let basis = plainExcerpt(github.description || item.context || '');
-  if (!basis) basis = await loadReadme(item, transport);
+  if (!basis) basis = await loadReadme(item, transport, signal);
   const primary = isEnglishPrimary(basis);
   item.english = { primary, original: basis };
   if (!primary) {
@@ -111,9 +130,11 @@ export async function describeCandidate(item, transport, explain) {
       language: github.language || '',
       original: basis,
     });
-  } catch {
+  } catch (error) {
+    if (error?.code === 'MODULE_PAUSED' || signal?.aborted) throw pausedError();
     result = { ok: false, reason: 'failed' };
   }
+  throwIfPaused(signal);
   if (result?.ok) {
     item.explanation = { summaryZh: result.summaryZh, bodyZh: result.bodyZh || '', reason: '' };
     return 'written';
@@ -128,10 +149,11 @@ function needsExplanation(item) {
   return true;
 }
 
-async function checkLinks(state, entries, transport, now) {
+async function checkLinks(state, entries, transport, now, signal) {
   const report = { checked: 0, ok: 0, renamed: 0, archived: 0, missing: 0, softFail: 0, needsReview: 0 };
   const seen = new Set();
   for (const entry of entries || []) {
+    throwIfPaused(signal);
     if (entry?.status !== 'published') continue;
     const key = githubRepoKey(entry.source?.url);
     const api = githubRepoApi(entry.source?.url);
@@ -140,8 +162,9 @@ async function checkLinks(state, entries, transport, now) {
     report.checked += 1;
     let outcome;
     try {
-      outcome = interpretRepo(key, await readJson(transport, api));
+      outcome = interpretRepo(key, await readJson(transport, api, signal));
     } catch (error) {
+      if (error?.code === 'MODULE_PAUSED') throw error;
       const status = classifyGitHubError(error);
       outcome = {
         status,
@@ -160,40 +183,54 @@ async function checkLinks(state, entries, transport, now) {
   return report;
 }
 
-async function fillPending(state, entries, transport, now) {
+function clampInt(value, min, max, fallback) {
+  return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+}
+
+async function fillPending(state, entries, transport, now, options = {}) {
+  const target = clampInt(options.pendingTarget, 1, 30, PENDING_TARGET);
+  const days = clampInt(options.activityDays, 7, 3650, ACTIVITY_DAYS);
+  const signal = options.signal;
   const report = { added: 0, pending: openCandidates(state, entries).length, pages: 0, error: '', message: '' };
   const sources = state.sources.filter((source) => source.adapter === 'github');
   if (!sources.length) {
     report.message = '还没有 GitHub 来源。在爬虫工作台保存一条公开仓库搜索后，每日任务才会补候选。';
     return report;
   }
-  if (report.pending >= PENDING_TARGET) {
-    report.message = '待审已有约 10 条，今天不添加。';
+  if (report.pending >= target) {
+    report.message = `待审已有约 ${target} 条，今天不添加。`;
     return report;
   }
   const seen = seenRepoKeys(state, entries);
+  const tracked = (raw, transportOptions = {}) => {
+    throwIfPaused(signal);
+    return transport(raw, { ...transportOptions, signal });
+  };
   for (const source of sources) {
-    if (report.error || openCandidates(state, entries).length >= PENDING_TARGET) break;
+    throwIfPaused(signal);
+    if (report.error || openCandidates(state, entries).length >= target) break;
     if (!state.batches[source.id] || typeof state.batches[source.id] !== 'object') state.batches[source.id] = { items: [] };
     const batch = state.batches[source.id];
     batch.items = Array.isArray(batch.items) ? batch.items : [];
-    for (let page = 1; page <= MAX_SEARCH_PAGES && openCandidates(state, entries).length < PENDING_TARGET; page += 1) {
-      const url = dailySearchUrl(source.url, now, page);
+    for (let page = 1; page <= MAX_SEARCH_PAGES && openCandidates(state, entries).length < target; page += 1) {
+      throwIfPaused(signal);
+      const url = dailySearchUrl(source.url, now, page, days);
       if (!url) {
         report.error = 'GitHub 来源网址无效，待审保持原样。';
         break;
       }
       let result;
       try {
-        result = await collectSource({ ...source, url }, new Set(), transport);
+        result = await collectSource({ ...source, url }, new Set(), tracked);
       } catch (error) {
+        if (error?.code === 'MODULE_PAUSED' || error?.code === 'ABORT_ERR' || signal?.aborted) throw pausedError();
         report.error = error instanceof FeedError ? error.message : '搜索失败，待审保持原样。';
         break;
       }
       report.pages += 1;
       const rows = [...result.candidates].sort((a, b) => (b.metric || 0) - (a.metric || 0));
       for (const row of rows) {
-        if (openCandidates(state, entries).length >= PENDING_TARGET) break;
+        if (openCandidates(state, entries).length >= target) break;
         if (row.github?.fork || row.github?.archived) continue;
         const repo = githubRepoKey(row.url);
         if (!repo || seen.has(repo)) continue;
@@ -219,27 +256,61 @@ async function fillPending(state, entries, transport, now) {
   return report;
 }
 
-async function explainPending(state, entries, transport, explain) {
+async function explainPending(state, entries, transport, explain, signal) {
   const report = { written: 0, skipped: 0, unconfigured: 0, failed: 0 };
   for (const source of state.sources) {
     if (source.adapter !== 'github') continue;
     for (const item of state.batches[source.id]?.items || []) {
+      throwIfPaused(signal);
       if (!item || item.rejected || item.publishedId || inLibrary(item.url, entries)) continue;
       if (!needsExplanation(item)) continue;
-      const outcome = await describeCandidate(item, transport, explain);
+      const outcome = await describeCandidate(item, transport, explain, signal);
       report[outcome] = (report[outcome] || 0) + 1;
     }
   }
   return report;
 }
 
-export async function runGithubDaily({ state, entries, transport, explain = explainWithTencent, now = new Date() }) {
+export function summarizeDaily(daily) {
+  if (!daily || typeof daily !== 'object') return '';
+  const link = daily.link || {};
+  const discover = daily.discover || {};
+  const explain = daily.explain || {};
+  const detail = discover.error || discover.message || '';
+  const written = Number(explain.written) || 0;
+  const head = daily.stopped ? '已暂停。' : '';
+  return `${head}检查 ${Number(link.checked) || 0} 条，新增待审 ${Number(discover.added) || 0} 条${written ? `，中文说明 ${written} 条` : ''}。${detail}`
+    .replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+export async function runGithubDaily({
+  state, entries, transport, explain = explainWithTencent, now = new Date(), signal,
+  pendingTarget = PENDING_TARGET, activityDays = ACTIVITY_DAYS,
+}) {
   const next = blankState(state);
-  const link = await checkLinks(next, entries, transport, now);
-  const discover = await fillPending(next, entries, transport, now);
-  const explained = await explainPending(next, entries, transport, explain);
-  next.daily = { at: now instanceof Date ? now.getTime() : Number(now) || Date.now(), link, discover, explain: explained };
-  return next;
+  const at = now instanceof Date ? now.getTime() : Number(now) || Date.now();
+  next.daily = {
+    at, stopped: false,
+    link: { checked: 0, ok: 0, renamed: 0, archived: 0, missing: 0, softFail: 0, needsReview: 0 },
+    discover: { added: 0, pending: openCandidates(next, entries).length, pages: 0, error: '', message: '' },
+    explain: { written: 0, skipped: 0, unconfigured: 0, failed: 0 },
+  };
+  try {
+    throwIfPaused(signal);
+    next.daily.link = await checkLinks(next, entries, transport, now, signal);
+    next.daily.discover = await fillPending(next, entries, transport, now, { pendingTarget, activityDays, signal });
+    next.daily.explain = await explainPending(next, entries, transport, explain, signal);
+    return next;
+  } catch (error) {
+    if (error?.code !== 'MODULE_PAUSED') throw error;
+    next.daily.stopped = true;
+    next.daily.discover = {
+      ...next.daily.discover,
+      pending: openCandidates(next, entries).length,
+      message: next.daily.discover?.message || '已暂停，这一轮停在这里。',
+    };
+    return next;
+  }
 }
 
 export function keptEnglish(entry, candidate) {

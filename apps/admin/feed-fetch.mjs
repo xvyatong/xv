@@ -69,10 +69,11 @@ export function feedHeaders(headers = {}) {
   return extra;
 }
 
-export async function fetchFeed(raw, { allows, resolve = lookup, connect, headers } = {}) {
+export async function fetchFeed(raw, { allows, resolve = lookup, connect, headers, signal: parentSignal } = {}) {
   const extraHeaders = feedHeaders(headers);
   const connectRequest = connect || ((url, address, signal) => request(url, address, signal, extraHeaders));
-  const signal = AbortSignal.timeout(8_000);
+  const timeout = AbortSignal.timeout(8_000);
+  const signal = parentSignal ? AbortSignal.any([timeout, parentSignal]) : timeout;
   let url = publicUrl(raw);
   const initialHost = url?.hostname;
   try {
@@ -123,6 +124,11 @@ export async function fetchFeed(raw, { allows, resolve = lookup, connect, header
     }
   } catch (error) {
     if (error instanceof FeedError) throw error;
+    if (parentSignal?.aborted) {
+      const aborted = new Error('已停止');
+      aborted.code = 'ABORT_ERR';
+      throw aborted;
+    }
     throw new FeedError(signal.aborted ? '来源响应超时。' : '无法连接来源或读取响应。');
   }
 }
