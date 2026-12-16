@@ -37,7 +37,8 @@ const STYLES = `
   .crawl .source-list { display:grid; gap:.6rem; padding:0; margin:.8rem 0 0; list-style:none; }
   .crawl .source-list li { border-top:1px solid var(--line); padding:.55rem 0; }
   .crawl textarea { min-height:4.7rem; }
-  .crawl code { overflow-wrap:anywhere; }
+  .crawl code, .crawl pre { overflow-wrap:anywhere; white-space:pre-wrap; }
+  .crawl img { display:block; max-width:100%; height:auto; }
   .crawl .module-row { display:grid; gap:.45rem .8rem; border-top:1px solid var(--line); padding:.8rem 0; }
   .crawl .module-row .check { display:flex; gap:.6rem; align-items:flex-start; color:var(--ink); font-size:1rem; }
   .crawl input[type="checkbox"] { width:1.15rem; min-height:1.15rem; margin-top:.2rem; padding:0; accent-color:var(--jade); }
@@ -297,26 +298,41 @@ function linkNote(check) {
   return '';
 }
 
-function originals(candidate) {
+function imageFigures(urls) {
+  const safe = (Array.isArray(urls) ? urls : []).map((url) => {
+    const href = String(url || '').trim();
+    return /^https?:\/\//i.test(href) && !/^https?:\/\/[^/]*@/i.test(href) ? href : '';
+  }).filter(Boolean);
+  if (!safe.length) return '';
+  return `<div class="entry-figures">${safe.map((url) => `<img src="${e(url)}" alt="" />`).join('')}</div>`;
+}
+
+function originals(candidate, draft) {
   const original = candidate.english?.original || candidate.context || '';
   const primary = candidate.english?.primary === true;
   const skipped = candidate.english?.primary === false;
   const chinese = candidate.explanation?.summaryZh || '';
+  const body = candidate.explanation?.bodyZh || draft?.body_md || '';
   const reason = candidate.explanation?.reason || '';
   const note = skipped ? '这条不是英文为主，没有调用腾讯云。'
-    : chinese ? '中文说明由腾讯云按资料改写，请改成你认可的推荐后再收录。英文原文保留。'
+    : chinese ? '中文说明在上面，按来源、能干什么、怎么用、去哪下载写短。英文原文留在下面。'
       : reason === 'unconfigured' ? '未配置腾讯云密钥，还没有中文说明。英文原文保留。'
         : reason === 'failed' ? '腾讯云这次没有写成说明。可以手写，英文原文仍保留。'
-          : '每日任务会为英文项目写中文说明。确认收录前可以先改这句。';
+          : '英文项目会写成简短中文说明。确认收录前可以先改。';
   const license = candidate.github?.license;
   const meta = candidate.github
     ? `${license && license !== 'NOASSERTION' ? `许可证 ${license}` : '未见许可证'}${candidate.github.archived ? ' · 上游已归档' : ''}`
     : '';
-  return `<h2>${primary ? '英文原文' : '原文'}</h2>
-    <p>${original ? e(original) : '没有可用的原文。'}</p>
-    <h2>中文说明</h2>
+  const images = Array.isArray(draft?.image_urls) && draft.image_urls.length
+    ? draft.image_urls
+    : candidate.images;
+  return `<h2>中文说明</h2>
     <p class="muted">${e(note)}</p>
     ${chinese ? `<p>${e(chinese)}</p>` : ''}
+    ${body ? `<pre>${e(body)}</pre>` : ''}
+    ${imageFigures(images)}
+    <h2>${primary ? '英文原文' : '原文'}</h2>
+    <p>${original ? e(original) : '没有可用的原文。'}</p>
     ${meta ? `<p class="muted">${e(meta)}</p>` : ''}`;
 }
 
@@ -396,7 +412,7 @@ export function candidatePage({ candidate, session, draft, message, canApprove =
       </form></div>
       <p>${e(candidate.source.name)} · ${e(metric(candidate))} · ${e(candidate.title)}</p>
       <a class="url" href="${e(candidate.url)}" target="_blank" rel="noreferrer">${e(candidate.url)}</a>
-      ${originals(candidate)}
+      ${originals(candidate, draft)}
       ${safeNotice(message)}
       ${candidate.rejected ? '<p class="muted">已驳回，访客看不到。恢复待审后可以继续编辑。</p>' :
         `<form class="grid" method="post" action="/crawler/candidate" data-crawl-editor>
@@ -406,12 +422,12 @@ export function candidatePage({ candidate, session, draft, message, canApprove =
         ${field('title', '给访客看的中文标题', draft[entryTitleField(draft.vault)], 'required maxlength="80"')}
         ${field('name_en', '英文名（保留原文专名，可空）', draft.name_en || '', 'maxlength="120"')}
         ${field('slug', '网址短名（英文小写、数字、短横线）', draft.slug, 'required maxlength="100"')}
-        ${area('summary_zh', '中文说明：怎么用、亮点在哪（最多 500 字）', draft.summary_zh, 4)}
-        ${area('body_md', '补充说明（可空，不放图片文件）', draft.body_md || '', 4)}
+        ${area('summary_zh', '一句中文说明（最多 500 字）', draft.summary_zh, 3)}
+        ${area('body_md', '分节说明：来源、能干什么、怎么用、去哪下载。中文在上。', draft.body_md || '', 8)}
         ${field('tags', '2 到 5 个标签，用逗号分开', (draft.tags || []).join('，'), 'required maxlength="160"')}
-        ${field('image_url', '配图外链（可空。只保存网址，不把图片存到服务器）', (draft.image_urls || [])[0] || '', 'maxlength="2048" placeholder="https://"')}
+        ${area('image_urls', '配图热链，每行一个。原项目有图就全部留下，没有就空着。只存网址，不下载。', (draft.image_urls || []).join('\n'), 6)}
         <div class="actions"><button class="primary">更新访客预览</button>
-          <span class="muted">保存预览不会收录。来源链接固定，不加载上游媒体。</span></div>
+          <span class="muted">保存预览不会收录。图片只热链，不下载、不入库。</span></div>
       </form>`}
     </section>
     ${candidate.review && canApprove && !candidate.rejected ? `<section class="panel"><div class="top">

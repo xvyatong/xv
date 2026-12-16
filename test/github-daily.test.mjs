@@ -9,7 +9,8 @@ import { ADAPTERS } from '../apps/admin/feed-adapters.mjs';
 import { FeedError, feedHeaders } from '../apps/admin/feed-fetch.mjs';
 import { githubDailyAllows, keptEnglish, openCandidates, runGithubDaily } from '../apps/admin/github-daily.mjs';
 import {
-  dailySearchUrl, interpretRepo, isEnglishPrimary, nextLinkCheck, pushedSince,
+  dailySearchUrl, interpretRepo, isEnglishPrimary, nextLinkCheck, projectImageUrls, pushedSince,
+  storedProjectImages,
 } from '../apps/admin/github-repo.mjs';
 import { agentChatUrl, explainWithTencent, parseExplanation } from '../apps/admin/tencent-agent.mjs';
 import { candidatePage, crawlerPage } from '../apps/admin/crawler-html.mjs';
@@ -19,7 +20,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const now = new Date('2026-12-16T00:00:00.000Z');
 const english = 'A small focus timer for deep work sessions.';
 const chinese = '这是一个用来记笔记和整理资料的中文项目，适合每天复盘。';
-const readme = 'This README explains a small focus timer for deep work.';
+const shot = 'https://raw.githubusercontent.com/acme/english/main/shot.png';
+const readme = `This README explains a small focus timer for deep work.\n\n![界面](${shot})\n\n![相对](docs/board.png)`;
 
 test('英文判断、搜索条件和链接标记', () => {
   assert.equal(isEnglishPrimary(english), true);
@@ -65,9 +67,27 @@ test('腾讯云只接受允许的地址，并保留英文改写', async () => {
   assert.throws(() => agentChatUrl('http://api.hunyuan.cloud.tencent.com/v1'), /允许范围/);
   assert.throws(() => agentChatUrl('https://evil.example.net/v1'), /允许范围/);
   const parsed = parseExplanation({
-    choices: [{ message: { content: '```json\n{"summary_zh":"用来计时，适合短时专注。","body_zh":"打开后设十分钟。"}\n```' } }],
+    choices: [{ message: { content: '```json\n{"summary_zh":"用来计时，适合短时专注。","source_zh":"来自 acme/english。","can_zh":"给短时工作计时。","how_zh":"打开后设十分钟。","download_zh":""}\n```' } }],
   });
   assert.equal(parsed.summaryZh, '用来计时，适合短时专注。');
+  assert.match(parsed.bodyZh, /## 来源/);
+  assert.ok(parsed.bodyZh.indexOf('## 来源') < parsed.bodyZh.indexOf('## 能干什么'));
+  assert.ok(parsed.bodyZh.indexOf('## 能干什么') < parsed.bodyZh.indexOf('## 怎么用'));
+  assert.doesNotMatch(parsed.bodyZh, /去哪下载/);
+  const legacy = parseExplanation({
+    choices: [{ message: { content: '{"summary_zh":"用来计时。","body_zh":"打开后设十分钟。"}' } }],
+  });
+  assert.equal(legacy.bodyZh, '打开后设十分钟。');
+  const base = 'https://raw.githubusercontent.com/acme/english/main/README.md';
+  assert.deepEqual(projectImageUrls(readme, base), [
+    shot,
+    'https://raw.githubusercontent.com/acme/english/main/docs/board.png',
+  ]);
+  assert.deepEqual(projectImageUrls(`<img src="https://github.com/acme/english/blob/main/docs/board.png"><img src="data:image/png;base64,aaaa">`, base), [
+    'https://raw.githubusercontent.com/acme/english/main/docs/board.png',
+  ]);
+  assert.deepEqual(projectImageUrls('', base), []);
+  assert.deepEqual(storedProjectImages({ github: { avatarUrl: 'https://avatars.githubusercontent.com/u/7' } }), []);
   assert.equal(feedHeaders({ authorization: 'Bearer good-token' }).authorization, 'Bearer good-token');
   assert.equal(feedHeaders({ authorization: 'Bearer bad\ntoken' }).authorization, undefined);
   assert.equal(githubRequestHeaders('').authorization, undefined);
@@ -148,6 +168,7 @@ test('每日任务只打标、补到约 10 条，英文才写说明', async () =
   const englishItem = items.find((item) => item.url.includes('/english'));
   assert.equal(englishItem.english.original, english);
   assert.equal(englishItem.explanation.summaryZh, '用来计时，适合短时专注。');
+  assert.deepEqual(englishItem.images, [shot]);
   assert.match(englishItem.github.avatarUrl, /^https:\/\/avatars\.githubusercontent\.com\//);
   const readmeItem = items.find((item) => item.url.includes('/needs-readme'));
   assert.equal(readmeItem.english.primary, true);
@@ -305,8 +326,9 @@ test('已有自建 GitHub 来源时不改用内置搜索', async () => {
       return { text: JSON.stringify({ items: [repo('custom', 'Custom', english, 5)] }), url: new URL(raw) };
     },
   });
-  assert.equal(urls.length, 1);
-  assert.match(decodeURIComponent(urls[0]), /topic:productivity/);
+  assert.equal(urls.filter((item) => item.includes('/search/repositories')).length, 1);
+  assert.ok(urls.some((item) => item.includes('/readme')));
+  assert.match(decodeURIComponent(urls.find((item) => item.includes('/search/repositories'))), /topic:productivity/);
   assert.equal(state.batches.gh.items.length, 1);
   assert.equal(state.batches['github-builtin'], undefined);
 });
@@ -317,21 +339,25 @@ test('审阅页同时给出中文说明和英文原文，外链只是网址', ()
       id: 'demo', title: 'Demo', url: 'https://github.com/acme/english', rejected: false,
       source: { name: 'GitHub', popularity: 'stars', adapter: 'github', vault: 'tools', kind: 'tool' },
       context: english, english: { primary: true, original: english },
-      explanation: { summaryZh: '用来计时，适合短时专注。' },
+      explanation: { summaryZh: '用来计时，适合短时专注。', bodyZh: '## 来源\n\nGitHub 上的 acme/english。' },
       github: { license: '', archived: false, avatarUrl: 'https://avatars.githubusercontent.com/u/7' },
+      images: [shot],
     },
     session: { csrf: 'csrf-token' },
     draft: {
       vault: 'tools', kind: 'tool', slug: 'demo', name_zh: 'Demo', name_en: 'Demo',
-      summary_zh: '用来计时，适合短时专注。', body_md: '', tags: ['计时', '专注'],
-      image_urls: ['https://avatars.githubusercontent.com/u/7'],
+      summary_zh: '用来计时，适合短时专注。', body_md: '## 怎么用\n\n打开后设十分钟。', tags: ['计时', '专注'],
+      image_urls: [shot],
     },
   });
+  assert.ok(html.indexOf('中文说明') < html.indexOf('英文原文'));
   assert.match(html, /英文原文/);
   assert.match(html, /A small focus timer/);
   assert.match(html, /用来计时，适合短时专注/);
+  assert.match(html, /来源/);
+  assert.match(html, new RegExp(`src="${shot.replaceAll('/', '\\/')}"`));
   assert.match(html, /未见许可证/);
-  assert.match(html, /avatars\.githubusercontent\.com\/u\/7/);
+  assert.match(html, /raw\.githubusercontent\.com\/acme\/english\/main\/shot\.png/);
   assert.doesNotMatch(html, /data:image|base64,/);
   const board = crawlerPage({
     state: { sources: [], batches: {}, daily: {

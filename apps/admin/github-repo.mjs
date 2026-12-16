@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { canonicalUrl } from '../../shared/entry-duplicates.mjs';
 import { publicUrl } from '../../shared/public-url.mjs';
 
+export const MAX_PROJECT_IMAGES = 100;
+
 export const PENDING_TARGET = 10;
 export const MAX_SEARCH_PAGES = 3;
 export const ACTIVITY_DAYS = 180;
@@ -126,6 +128,103 @@ export function isEnglishPrimary(text) {
   const latin = sample.match(/[A-Za-z]/g)?.length || 0;
   const words = sample.split(/\s+/).filter((word) => /[A-Za-z]{2,}/.test(word));
   return other <= latin && words.length >= 4 && latin >= 20;
+}
+
+export function readmeMarkdown(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+  let text = '';
+  if (payload.encoding === 'base64' && typeof payload.content === 'string') {
+    try {
+      text = Buffer.from(payload.content.replace(/\s/g, ''), 'base64').toString('utf8');
+    } catch {
+      return '';
+    }
+  } else if (typeof payload.content === 'string') {
+    text = payload.content;
+  }
+  return text.slice(0, 500_000);
+}
+
+export function readmeImageBase(payload) {
+  const download = httpsUrl(payload?.download_url);
+  if (download) return download;
+  return httpsUrl(payload?.html_url);
+}
+
+function githubRawUrl(url) {
+  if (url.hostname !== 'github.com') return url;
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts.length < 5 || (parts[2] !== 'blob' && parts[2] !== 'raw')) return url;
+  const [owner, repo, , ref] = parts;
+  const rest = parts.slice(4).map((part) => encodeURIComponent(part)).join('/');
+  return new URL(`https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(ref)}/${rest}`);
+}
+
+export function resolveProjectImage(raw, base = '') {
+  let value = String(raw || '').trim().replace(/^<|>$/g, '');
+  if (!value || /^(?:data|javascript|vbscript):/i.test(value)) return '';
+  if (value.startsWith('//')) value = `https:${value}`;
+  if (value.startsWith('/') && !value.startsWith('//')) {
+    try {
+      const root = new URL(base);
+      if (root.hostname === 'raw.githubusercontent.com') {
+        const marker = `${root.pathname.split('/').slice(0, 4).join('/')}/`;
+        value = `${root.origin}${marker}${value.replace(/^\/+/, '')}`;
+      }
+    } catch {
+      return '';
+    }
+  }
+  let url;
+  try {
+    url = value.includes('://') || !base ? new URL(value) : new URL(value, base);
+  } catch {
+    return '';
+  }
+  url = githubRawUrl(url);
+  url.hash = '';
+  return httpsUrl(url.href);
+}
+
+export function projectImageUrls(markdown, base = '') {
+  const text = String(markdown || '');
+  const list = [];
+  const seen = new Set();
+  const take = (raw) => {
+    if (list.length >= MAX_PROJECT_IMAGES) return;
+    const href = resolveProjectImage(raw, base);
+    if (!href || seen.has(href)) return;
+    seen.add(href);
+    list.push(href);
+  };
+  const refs = new Map();
+  for (const match of text.matchAll(/^\s*\[([^\]]+)]:\s*<?([^\s>]+)>?/gm)) refs.set(match[1].toLowerCase(), match[2]);
+  for (const match of text.matchAll(/!\[[^\]]*]\(\s*<?([^)\s>]+)>?/g)) take(match[1]);
+  for (const match of text.matchAll(/!\[[^\]]*]\s*\[([^\]]*)]/g)) take(refs.get(match[1].toLowerCase()) || '');
+  for (const match of text.matchAll(/<img\b[^>]*>/gi)) {
+    const tag = match[0];
+    const src = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+    if (src) take(src[1] || src[2] || src[3]);
+    const set = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    if (set) {
+      for (const part of (set[1] || set[2]).split(',')) take(part.trim().split(/\s+/)[0]);
+    }
+  }
+  return list;
+}
+
+export function storedProjectImages(item) {
+  const list = Array.isArray(item?.images) ? item.images : [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const href = httpsUrl(raw);
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    out.push(href);
+    if (out.length >= MAX_PROJECT_IMAGES) break;
+  }
+  return out;
 }
 
 export function plainExcerpt(text) {

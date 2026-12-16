@@ -25,7 +25,7 @@
 | 爬虫来源和候选 | `NLG_CRAWLER_PATH=/var/lib/xv/admin/crawler.json` | 后台私有，含来源配置、待审候选及预览。 |
 | 审计日志 | `NLG_AUDIT_PATH=/var/lib/xv/admin/audit.log` | 后台写，访客无权访问。 |
 | 数据备份 | `NLG_BACKUPS_PATH=/var/lib/xv/admin/backups` | 后台收录时保留旧内容；运维完整快照另存。均不公开。 |
-| 后台密钥 | `/etc/xv/admin.env`（也可用服务器已有的秘密存储） | 只给后台进程，包含 `ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET`。改完必须重启后台进程。每日任务还可放 `GITHUB_TOKEN`（公开仓库只读）和 `TENCENT_AGENT_API_KEY`。不放 Git、构建或 Web 根目录，也不要打印到聊天或日志。 |
+| 后台密钥 | `/etc/xv/admin.env`（也可用服务器已有的秘密存储） | 只给后台进程，包含 `ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET`。改完必须重启后台进程。每日任务还可放 `GITHUB_TOKEN`（公开仓库只读）和 `TENCENT_AGENT_API_KEY`。翻译还可选 `TENCENT_AGENT_BASE_URL`、`TENCENT_AGENT_MODEL`。后台不读 `AGENT_ID` 或 `TENCENT_AGENT_API_ID`。不放 Git、构建或 Web 根目录，也不要打印到聊天或日志。 |
 | 部署签名密钥 | `/etc/xv/deploy.env` 的 `DEPLOY_HMAC_SECRET` | 只给部署代理。必须和后台口令、会话密钥不同。不进 Git，不写进日志，不放进请求正文。 | |
 
 同机：后台可写内容目录并原子替换 JSON，访客只读，替换后读权限不丢。分机：`NLG_ENTRIES_PATH` 同名不等于文件共享；用已批准的私有共享存储，或把已收录内容及其引用的必要正文一起同步为访客只读快照，再构建。不要同步管理员状态或秘密，也不要用访客副本反向覆盖主文件。
@@ -49,7 +49,7 @@
 
 平时在后台 `/crawler` 的「采集模块」里操作。勾选 GitHub，点「开始」即可，不必先保存搜索来源。没有自建来源时，用内置热门公开仓库搜索（默认 `stars:>100`，排除 fork 和已归档，按星标，最近有更新），把待审补到大约 10 条。点「暂停」会停掉正在跑的这一轮，并关掉自动运行，直到点「恢复」；点「打开自动」后，只要管理站进程开着，就会按时间表跑（默认每天早上 8:00，上海）。设置页可以改搜索词、待审条数、最近多少天有更新，和时间表，也可以下载或导入采集方案。令牌仍在 `/etc/xv/admin.env`，不写进设置或方案文件。
 
-这一轮只检查已收录的 GitHub 链接（只打标，不取消发布），并把待审补到设置里的条数（默认大约 10 条）。项目以英文为主时，才用腾讯云写成中文说明，英文原文保留。没有腾讯云密钥就跳过说明，候选仍然保留。不克隆仓库，图片继续用外链。不加 Gitee 发现源，不自动确认收录。已保存的 GitHub 来源优先于内置搜索。
+这一轮只检查已收录的 GitHub 链接（只打标，不取消发布），并把待审补到设置里的条数（默认大约 10 条）。项目以英文为主时，才用腾讯云写成中文说明：放在上面，按「来源 / 能干什么 / 怎么用 / 去哪下载」各写一两句，没有的节留空，不要逐句对译。英文原文留在说明下面。没有 `TENCENT_AGENT_API_KEY` 就跳过说明，候选仍然保留。密钥写在 `/etc/xv/admin.env`，改完重启后台；不要把密钥打印到聊天或日志。后台不读 `AGENT_ID`。不克隆仓库。README 里的图按热链尽量全部写入候选预览和条目，最多 100 条；没有图就空着，不下载、不入库。不加 Gitee 发现源，不自动确认收录。已保存的 GitHub 来源优先于内置搜索。
 
 采集方案是 JSON。设置页点「下载当前方案」，或选择文件 / 粘贴后点「导入方案」。格式不对就拒绝，不改现有设置和候选。字段：`format` 固定 `nlg-crawler-template`，`version` 固定 `1`，`module` 固定 `github`，`cron`（上海时间，默认 `0 8 * * *`），`timezone` 只能是 `Asia/Shanghai`，`auto` 是否到点运行，`settings.query` / `pendingTarget` / `activityDays`，以及必须为排除 fork、排除已归档、按星标、最近有更新的 `filters`。完整说明见仓库 `README.md` 的「采集方案」。
 

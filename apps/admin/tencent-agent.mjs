@@ -9,11 +9,13 @@ const MODEL = /^[\w.-]{1,64}$/;
 
 const SYSTEM = [
   '你是「新生活指南」的编辑，给不懂英文的读者写说明。',
-  '根据资料用中文讲清：这个项目做什么、怎么用、亮点在哪。',
-  '这是理解后的改写，不要逐句对译，不要把原文堆上去，不要编造资料里没有的功能或步骤。',
-  '产品的英文名保持英文。',
+  '资料已经由爬虫采好。只根据这些资料做理解后的中文说明，不要逐句对译，不要把原文再写一遍。',
+  '不要编造资料里没有的功能、步骤、图片或下载地址。',
+  '言简意赅，每节一两句，不要啰嗦。产品的英文名保持英文。',
+  '图片由系统另附，不要输出图片地址。',
   '只输出一个 JSON 对象，不要 Markdown。',
-  '格式：{"summary_zh":"不超过500字","body_zh":"需要补充的用法；没有就空字符串"}',
+  '格式：{"summary_zh":"不超过80字","source_zh":"来源","can_zh":"能干什么","how_zh":"怎么用","download_zh":"去哪下载"}',
+  '来源写项目名和页面。能干什么写它解决什么。怎么用写最短用法。去哪下载只写资料里已有的发布页或主页；没有就空字符串。',
 ].join('');
 
 export function agentChatUrl(raw = '') {
@@ -37,11 +39,26 @@ function clip(value, length) {
 export function explanationPrompt(input) {
   return [
     `名称：${clip(input.name, 120)}`,
+    `页面：${clip(input.url, 300)}`,
+    `主页：${clip(input.homepage, 300)}`,
     `简介：${clip(input.description, 500)}`,
     `主题：${(input.topics || []).map((topic) => clip(topic, 40)).filter(Boolean).slice(0, 20).join('、')}`,
     `语言：${clip(input.language, 50)}`,
     `原文：${clip(input.original, 1500)}`,
   ].join('\n');
+}
+
+function sectionBody(parsed) {
+  const sections = [
+    ['来源', parsed.source_zh],
+    ['能干什么', parsed.can_zh],
+    ['怎么用', parsed.how_zh],
+    ['去哪下载', parsed.download_zh],
+  ];
+  return sections.map(([title, text]) => {
+    const value = clip(text, 800);
+    return value ? `## ${title}\n\n${value}` : '';
+  }).filter(Boolean).join('\n\n');
 }
 
 export function parseExplanation(raw) {
@@ -54,7 +71,7 @@ export function parseExplanation(raw) {
   if (start < 0 || end <= start) return null;
   const parsed = JSON.parse(fenced.slice(start, end + 1));
   let summary = clip(parsed.summary_zh, 4000);
-  let body = clip(parsed.body_zh, 8000);
+  let body = sectionBody(parsed) || clip(parsed.body_zh, 8000);
   if (!summary) return null;
   if (summary.length > 500) {
     body = clip(`${summary}${body ? ` ${body}` : ''}`, 8000);
