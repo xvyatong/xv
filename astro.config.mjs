@@ -16,7 +16,7 @@ adapter.hooks['astro:config:done'] = (context) => configureAdapter?.({
 
 // https://astro.build/config
 export default defineConfig({
-  site: 'https://xvyatong.github.io',
+  site: 'https://www.xinshenghuozhinan.com',
   trailingSlash: 'always',
   output: 'static',
   adapter,

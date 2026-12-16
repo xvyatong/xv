@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "remote": "https://gitee.com/xu-yatong/New-Living-Guide.git",
+  "branch": "master",
+  "commands": {
+    "update-code": ["fetch", "npm-ci", "test", "build-visitor", "verify-client", "publish", "restart-visitor", "restart-admin", "health"],
+    "rebuild-visitor": ["copy-current", "npm-ci", "build-visitor", "verify-client", "publish", "restart-visitor", "health-visitor"],
+    "restart-admin": ["restart-admin", "health-admin"],
+    "health": ["health"]
+  }
+}
