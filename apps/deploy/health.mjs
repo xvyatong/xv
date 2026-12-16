@@ -51,7 +51,11 @@ export async function checkVisitorHealth(homeUrl, request) {
       throw new Error('样式响应不是 CSS。');
     }
   }
-  const likes = await request(new URL('/api/likes', origin).href);
+  let likes = await request(new URL('/api/likes', origin).href);
+  if ([301, 302, 303, 307, 308].includes(likes.status)) {
+    const loc = String(likes.headers?.location || '');
+    if (loc.includes('/api/likes')) likes = await request(new URL(loc, origin).href);
+  }
   if (likes.status !== 200) throw new Error(`点赞接口 HTTP ${likes.status}。`);
 }
 
