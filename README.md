@@ -6,7 +6,7 @@
 
 访客站只读内容。管理站单独进程，口令登录后改同一份 JSON。点赞记在另一份小文件里，不改内容，也不因此重建整站。
 
-AI 运维入口：[docs/ai-project-handbook.md](docs/ai-project-handbook.md)（域名部署见同目录下的部署手册与双域名配置）。
+AI 运维入口：[docs/ai-project-handbook.md](docs/ai-project-handbook.md)（域名见部署手册。当前偏好是模式 A：访客 `www.xinshenghuozhinan.com`，后台 `admin.xinshenghuozhinan.com`。`xv911.cn` 已放弃。每次部署仍要问主机名。签名部署见 `docs/auto-deploy.md`）。
 
 ## 怎么在本机打开
 
@@ -96,7 +96,7 @@ HOST=127.0.0.1 PORT=4321 node dist/server/entry.mjs
 
 ```bash
 PUBLIC_NLG_ADMIN_DEBUG=1 \
-  PUBLIC_NLG_ADMIN_URL=https://xv911.cn/crawler \
+  PUBLIC_NLG_ADMIN_URL=https://admin.xinshenghuozhinan.com/crawler \
   NLG_ENTRIES_PATH=/var/lib/xv/content/entries.json \
   NLG_LIKES_PATH=/var/lib/xv/likes/likes.json \
   npm run build
@@ -108,7 +108,7 @@ PUBLIC_NLG_ADMIN_DEBUG=1 \
 
 ## 后台口令
 
-`ADMIN_PASSWORD` 是打开 `https://xv911.cn/crawler` 时要输入的口令。它不是腾讯云控制台里的「重置密码」，那个改的是登录云服务器的密码。
+`ADMIN_PASSWORD` 是打开后台 `/crawler` 时要输入的口令。已确认的偏好地址是 `https://admin.xinshenghuozhinan.com/crawler`。每次部署仍以当时确认的主机名为准。`xv911.cn` 已放弃。这不是腾讯云控制台里的「重置密码」，那个改的是登录云服务器的密码。
 
 口令写在服务器的 `/etc/xv/admin.env`，不要提交 Git，不要写进首页链接。至少 8 位，建议只用字母和数字，不要空格，也不要 `#`。同一文件里的 `ADMIN_SESSION_SECRET` 是另一串，至少 16 位，不要和口令相同。改完需要重启管理进程，新的登录才会用新口令。
 

@@ -1,6 +1,10 @@
 # 新生活指南：访客站和管理站的双域名配置
 
-这是当前偏好的双域名（模式 B）配置：访客 `www.xinshenghuozhinan.com`，后台 `xv911.cn`。偏好不能代替这一次的回答。部署或更新前先做 [每次重新部署前必问](./ai-deploy-domain-playbook.md#每次重新部署前必问)（域名、后台口令、首页临时入口），再改 DNS、Nginx 或环境变量。登录和改口令见 [项目手册](./ai-project-handbook.md#7-后台怎么登录--怎么改密码)。
+**已废弃（2026-12-16）。** 用户决定放弃 `xv911.cn`，改用模式 A。不要按本文新增 DNS、证书或 Nginx。下文只作历史对照。
+
+当前偏好见 [部署手册](./ai-deploy-domain-playbook.md)。已确认的主机是访客 `www.xinshenghuozhinan.com`，后台 `admin.xinshenghuozhinan.com`。每次部署仍要问确切主机名、后台口令和首页临时入口。ICP 尚未备案，不要据此切换内地公网。登录和改口令见 [项目手册](./ai-project-handbook.md#7-后台怎么登录--怎么改密码)。
+
+以下是已放弃的模式 B 记录。
 
 访客和站主用不同域名。可以用同一台服务器、由 Nginx 按域名分流，也可以让两个域名各指向自己的服务器。
 
@@ -84,5 +88,5 @@ Nginx 按下表配 `server` 块；同机建两个站点，分机则各配各的�
 ## 5. 验收和日常更新
 
 1. 查 `www.xinshenghuozhinan.com` 和 `xv911.cn` 是否解析到预期地址。打开访客首页以及 `https://xv911.cn/crawler`，确认 HTTPS 正常、首页样式在（`_astro/` 的 CSS 不是 404）、后台先出现登录页，且 `xv911.cn` 不跳到访客站。访客域名上的 `/crawler` 应返回 404；访客页面和 `/api/likes/` 正常。
-2. 日常从收藏夹打开 `https://xv911.cn/login`，或打开 `/crawler` 让它转到登录页。每次重新部署都要先问首页要不要临时入口。回答「要」时，构建访客站设 `PUBLIC_NLG_ADMIN_DEBUG=1` 和 `PUBLIC_NLG_ADMIN_URL=https://<这次的后台主机>/crawler`（当前偏好是 `https://xv911.cn/crawler`）。链接只在首页六仓下方、公共页脚上方出现，不绕过登录。回答「不要」则 `PUBLIC_NLG_ADMIN_DEBUG=0`，重新构建并发布整份 `dist/client/`（含 `_astro/`）后链接消失。只重启进程不会改掉已经构建进页面的链接。
+2. 历史做法是从收藏夹打开 `https://xv911.cn/login`。不要再这样做。现在的偏好是 `https://admin.xinshenghuozhinan.com/login`。每次重新部署都要先问首页要不要临时入口。回答「要」时，构建访客站设 `PUBLIC_NLG_ADMIN_DEBUG=1` 和 `PUBLIC_NLG_ADMIN_URL=https://<这次的后台主机>/crawler`。回答「不要」则 `PUBLIC_NLG_ADMIN_DEBUG=0`，重新构建并发布整份 `dist/client/`（含 `_astro/`）后链接消失。只重启进程不会改掉已经构建进页面的链接。
 3. 管理后台点「确认收录」立即向管理站的内容 JSON 写入 `published`；候选和驳回项不上访客站。同机用共享文件、分机先同步；确保访客构建的 `NLG_ENTRIES_PATH` 指向最新内容，重新构建并发布后才会显示。收录不会自动部署，也不需要导出或另开内容 PR。

@@ -16,6 +16,8 @@
     "crawler:daily": "node scripts/crawler-daily.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
+    "deploy:agent": "node apps/deploy/server.mjs",
+    "deploy:call": "node scripts/deploy-call.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
