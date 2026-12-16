@@ -80,6 +80,8 @@
 
 这两个值是构建时写进页面的。只重启进程不会改首页上有没有链接。
 
+ICP 未备案时用 IP 临时进后台：放上 `/etc/nginx/conf.d/xv-ip-temp.conf` 让 `http://<IP>/` 出首页、`/__admin/` 反代到 `127.0.0.1:8787`，并把 `ADMIN_COOKIE_SECURE` 设为 `0` 后重启后台；删掉该文件、重载 Nginx、把 `ADMIN_COOKIE_SECURE` 改回 `1` 并重启即关，首页链接本身仍靠构建时的 `PUBLIC_NLG_ADMIN_DEBUG` 开或关。
+
 **4. 发布整份 `dist/client/`，包括 `_astro/`**
 
 换访客构建产物时，整份 `dist/client/` 一起发布，包括 `_astro/` 里带哈希的 CSS 和 JS。已经发生过的故障是页面换了、样式文件没一起上去，CSS 请求 404，首页没有样式。不要只拷 HTML，也不要留下上一版的 `_astro/`。点赞接口仍要 Node 入口 `dist/server/entry.mjs`，不能只丢静态目录。`deploy/update.json` 里的 `update-code` 和 `rebuild-visitor` 在切换当前版本之前必须经过 `verify-client`。校验失败就不会切换。不要改配方去跳过这一步。
