@@ -109,7 +109,8 @@ export function crawlerPage({ state, session, search, message, running, items })
     (!status || item.status === status));
   return frame('爬虫工作台', session, `
     <section class="hero"><p class="kicker">新生活指南 / 私有管理区</p><h1>爬虫工作台</h1>
-      <p>已收录和新抓取的候选都在这张表。待审核的内容不会公开，确认收录后才会进入访客站。</p></section>
+      <p>已收录和新抓取的候选都在这张表。待审核的内容不会公开，确认收录后才会进入访客站。</p>
+      ${dailyLine(state)}</section>
     ${safeNotice(message)}
     <div class="stats">
       <div><strong>${items.length}</strong><span class="muted">全部条目</span></div>
@@ -141,13 +142,57 @@ export function crawlerPage({ state, session, search, message, running, items })
             <td role="cell" data-label="状态">${pill(STATUSES.find(([id]) => id === item.status)?.[1] || item.status, item.status === 'rejected')}</td>
             <td role="cell" data-label="来源">${e(item.source.name)}</td>
             <td role="cell"><strong>${e(item.title)}</strong>
-              ${item.url ? `<a class="url" href="${e(item.url)}" rel="noreferrer" target="_blank">${e(item.url)}</a>` : ''}</td>
+              ${linkNote(item.linkCheck)}
+              ${item.url ? `<a class="url" href="${e(item.url)}" rel="noreferrer" target="_blank">${e(item.url)}</a>` : ''}
+              ${item.linkCheck?.status === 'renamed' && item.linkCheck.suggestedUrl
+                ? `<span class="url">建议新地址：${e(item.linkCheck.suggestedUrl)}（不会自动改）</span>` : ''}</td>
             <td role="cell" data-label="热度">${e(metric(item))}</td>
             <td role="cell" data-label="目标仓">${e(vaultName(item.vault))}</td>
             <td role="cell" data-label="操作"><a href="${e(item.editHref)}">${item.status === 'pending' ?
               '审阅候选' : item.status === 'rejected' ? '查看候选' : '编辑条目'}</a></td>
           </tr>`).join('')}</tbody></table></div>` : '<p>没有符合条件的条目。可以运行来源，或清除筛选。</p>'}
     </section>`);
+}
+
+function dailyLine(state) {
+  const daily = state.daily;
+  if (!daily?.at) return '<p class="muted">每日任务尚未运行。它只检查链接、补充待审，不会自动收录。</p>';
+  const link = daily.link || {};
+  const discover = daily.discover || {};
+  const explain = daily.explain || {};
+  const detail = discover.error || discover.message || '';
+  return `<p class="muted">上次每日任务 ${e(timestamp.format(daily.at))}（上海）：检查 ${Number(link.checked) || 0} 条链接，待处理 ${Number(link.needsReview) || 0} 条；新增待审 ${Number(discover.added) || 0} 条；中文说明 ${Number(explain.written) || 0} 条。${detail ? e(detail) : ''}</p>`;
+}
+
+function linkNote(check) {
+  if (!check) return '';
+  if (check.needsReview) return pill('链接待处理', true);
+  if (check.status === 'renamed') return pill('上游已改名', true);
+  if (check.status === 'archived') return pill('上游已归档', true);
+  return '';
+}
+
+function originals(candidate) {
+  const original = candidate.english?.original || candidate.context || '';
+  const primary = candidate.english?.primary === true;
+  const skipped = candidate.english?.primary === false;
+  const chinese = candidate.explanation?.summaryZh || '';
+  const reason = candidate.explanation?.reason || '';
+  const note = skipped ? '这条不是英文为主，没有调用腾讯云。'
+    : chinese ? '中文说明由腾讯云按资料改写，请改成你认可的推荐后再收录。英文原文保留。'
+      : reason === 'unconfigured' ? '未配置腾讯云密钥，还没有中文说明。英文原文保留。'
+        : reason === 'failed' ? '腾讯云这次没有写成说明。可以手写，英文原文仍保留。'
+          : '每日任务会为英文项目写中文说明。确认收录前可以先改这句。';
+  const license = candidate.github?.license;
+  const meta = candidate.github
+    ? `${license && license !== 'NOASSERTION' ? `许可证 ${license}` : '未见许可证'}${candidate.github.archived ? ' · 上游已归档' : ''}`
+    : '';
+  return `<h2>${primary ? '英文原文' : '原文'}</h2>
+    <p>${original ? e(original) : '没有可用的原文。'}</p>
+    <h2>中文说明</h2>
+    <p class="muted">${e(note)}</p>
+    ${chinese ? `<p>${e(chinese)}</p>` : ''}
+    ${meta ? `<p class="muted">${e(meta)}</p>` : ''}`;
 }
 
 function kindScript(extra = '') {
@@ -224,7 +269,7 @@ export function candidatePage({ candidate, session, draft, message, canApprove =
       </form></div>
       <p>${e(candidate.source.name)} · ${e(metric(candidate))} · ${e(candidate.title)}</p>
       <a class="url" href="${e(candidate.url)}" target="_blank" rel="noreferrer">${e(candidate.url)}</a>
-      ${candidate.context ? `<p class="muted">上游备注：${e(candidate.context)}</p>` : ''}
+      ${originals(candidate)}
       ${safeNotice(message)}
       ${candidate.rejected ? '<p class="muted">已驳回，访客看不到。恢复待审后可以继续编辑。</p>' :
         `<form class="grid" method="post" action="/crawler/candidate" data-crawl-editor>
@@ -232,9 +277,12 @@ export function candidatePage({ candidate, session, draft, message, canApprove =
         <div class="split">${select('vault', '目标仓', VAULT_OPTIONS, draft.vault)}
           ${select('kind', '条目种类', kindOptions(draft.vault), draft.kind)}</div>
         ${field('title', '给访客看的中文标题', draft[entryTitleField(draft.vault)], 'required maxlength="80"')}
+        ${field('name_en', '英文名（保留原文专名，可空）', draft.name_en || '', 'maxlength="120"')}
         ${field('slug', '网址短名（英文小写、数字、短横线）', draft.slug, 'required maxlength="100"')}
-        ${area('summary_zh', '用中文写一句你的推荐理由（最多 500 字）', draft.summary_zh, 3)}
+        ${area('summary_zh', '中文说明：怎么用、亮点在哪（最多 500 字）', draft.summary_zh, 4)}
+        ${area('body_md', '补充说明（可空，不放图片文件）', draft.body_md || '', 4)}
         ${field('tags', '2 到 5 个标签，用逗号分开', (draft.tags || []).join('，'), 'required maxlength="160"')}
+        ${field('image_url', '配图外链（可空。只保存网址，不把图片存到服务器）', (draft.image_urls || [])[0] || '', 'maxlength="2048" placeholder="https://"')}
         <div class="actions"><button class="primary">更新访客预览</button>
           <span class="muted">保存预览不会收录。来源链接固定，不加载上游媒体。</span></div>
       </form>`}

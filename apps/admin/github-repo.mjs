@@ -1,0 +1,169 @@
+import crypto from 'node:crypto';
+import { canonicalUrl } from '../../shared/entry-duplicates.mjs';
+import { publicUrl } from '../../shared/public-url.mjs';
+
+export const PENDING_TARGET = 10;
+export const MAX_SEARCH_PAGES = 3;
+export const ACTIVITY_DAYS = 180;
+export const MISSING_FLAG_AFTER = 3;
+const TEXT_LIMIT = 1500;
+
+export function githubRepoKey(raw) {
+  const canonical = canonicalUrl(raw);
+  const match = /^github\.com\/([\w.-]+)\/([\w.-]+)$/.exec(canonical);
+  return match ? `github.com/${match[1]}/${match[2]}` : '';
+}
+
+export function githubRepoApi(raw) {
+  const key = githubRepoKey(raw);
+  if (!key) return '';
+  const [, owner, repo] = key.split('/');
+  return `https://api.github.com/repos/${owner}/${repo}`;
+}
+
+export function githubReadmeApi(raw) {
+  const repo = githubRepoApi(raw);
+  return repo ? `${repo}/readme` : '';
+}
+
+export function candidateId(sourceId, rawUrl) {
+  return crypto.createHash('sha256').update(`${sourceId}\n${canonicalUrl(rawUrl)}`).digest('hex').slice(0, 24);
+}
+
+export function httpsUrl(raw) {
+  const url = publicUrl(typeof raw === 'string' ? raw.trim() : '');
+  return url ? url.href : '';
+}
+
+function clip(value, length) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, length) : '';
+}
+
+export function cleanGithub(item) {
+  if (!item || typeof item !== 'object') return null;
+  const topics = Array.isArray(item.topics)
+    ? item.topics.filter((topic) => typeof topic === 'string').map((topic) => clip(topic, 40)).filter(Boolean).slice(0, 20)
+    : [];
+  return {
+    fullName: clip(item.full_name, 200),
+    name: clip(item.name, 120),
+    description: clip(item.description, 500),
+    topics,
+    ownerLogin: clip(item.owner?.login, 100),
+    ownerUrl: httpsUrl(item.owner?.html_url),
+    avatarUrl: httpsUrl(item.owner?.avatar_url),
+    language: clip(item.language, 50),
+    license: clip(item.license?.spdx_id, 40),
+    pushedAt: clip(item.pushed_at, 40),
+    archived: item.archived === true,
+    fork: item.fork === true,
+    homepage: httpsUrl(item.homepage),
+  };
+}
+
+export function pushedSince(now = new Date(), days = ACTIVITY_DAYS) {
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function upsertQualifier(parts, name, value) {
+  return [...parts.filter((part) => !part.toLowerCase().startsWith(`${name}:`)), `${name}:${value}`];
+}
+
+export function dailySearchUrl(raw, now = new Date(), page = 1) {
+  const url = publicUrl(raw);
+  if (!url) return '';
+  let parts = (url.searchParams.get('q') || '').split(/\s+/).filter(Boolean);
+  parts = upsertQualifier(parts, 'fork', 'false');
+  parts = upsertQualifier(parts, 'archived', 'false');
+  if (!parts.some((part) => part.toLowerCase().startsWith('pushed:'))) parts.push(`pushed:>=${pushedSince(now)}`);
+  url.searchParams.set('q', parts.join(' '));
+  url.searchParams.set('sort', 'stars');
+  url.searchParams.set('order', 'desc');
+  url.searchParams.set('per_page', '10');
+  url.searchParams.set('page', String(page));
+  url.hash = '';
+  return url.href;
+}
+
+const NON_ENGLISH = /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}/gu;
+
+export function isEnglishPrimary(text) {
+  const sample = clip(text, TEXT_LIMIT);
+  if (!sample) return false;
+  const other = sample.match(NON_ENGLISH)?.length || 0;
+  const latin = sample.match(/[A-Za-z]/g)?.length || 0;
+  const words = sample.split(/\s+/).filter((word) => /[A-Za-z]{2,}/.test(word));
+  return other <= latin && words.length >= 4 && latin >= 20;
+}
+
+export function plainExcerpt(text) {
+  return clip(String(text || '')
+    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
+    .replace(/<[^>]+>/g, ' '), TEXT_LIMIT);
+}
+
+export function tagSuggestions(topics) {
+  const tags = (Array.isArray(topics) ? topics : [])
+    .map((topic) => clip(topic, 24))
+    .filter((topic) => topic && !/[,，]/.test(topic));
+  return tags.length >= 2 ? tags.slice(0, 5) : [];
+}
+
+export function interpretRepo(requestedKey, payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { status: 'soft_fail', message: '仓库接口没有返回记录。' };
+  }
+  const key = githubRepoKey(payload.html_url);
+  if (!key) return { status: 'soft_fail', message: '仓库接口没有给出有效地址。' };
+  const archived = payload.archived === true;
+  if (key !== requestedKey) {
+    return {
+      status: 'renamed',
+      suggestedUrl: `https://${key}`,
+      message: archived ? '仓库已改名，且已归档。' : '仓库已改名。',
+    };
+  }
+  if (archived) return { status: 'archived', message: '仓库已归档，链接仍在。' };
+  return { status: 'ok', message: '链接正常。' };
+}
+
+export function classifyGitHubError(error) {
+  const message = String(error?.message || '');
+  if (/HTTP (?:404|410)/.test(message)) return 'missing';
+  return 'soft_fail';
+}
+
+export function nextLinkCheck(previous, outcome, now) {
+  const prior = previous && typeof previous === 'object' ? previous : {};
+  const checkedAt = now instanceof Date ? now.getTime() : Number(now) || Date.now();
+  if (outcome.status === 'soft_fail') {
+    return {
+      status: 'soft_fail',
+      checkedAt,
+      missingStreak: Number(prior.missingStreak) || 0,
+      needsReview: Boolean(prior.needsReview),
+      suggestedUrl: httpsUrl(prior.suggestedUrl),
+      message: outcome.message || '这次没有连上 GitHub，不当成死链。',
+    };
+  }
+  if (outcome.status === 'missing') {
+    const carried = prior.status === 'missing' || prior.status === 'soft_fail' ? Number(prior.missingStreak) || 0 : 0;
+    const streak = carried + 1;
+    return {
+      status: 'missing',
+      checkedAt,
+      missingStreak: streak,
+      needsReview: streak >= MISSING_FLAG_AFTER,
+      suggestedUrl: '',
+      message: streak >= MISSING_FLAG_AFTER ? '连续多次找不到这个仓库。' : '这次没有找到仓库。',
+    };
+  }
+  return {
+    status: outcome.status,
+    checkedAt,
+    missingStreak: 0,
+    needsReview: false,
+    suggestedUrl: httpsUrl(outcome.suggestedUrl),
+    message: outcome.message || '',
+  };
+}
