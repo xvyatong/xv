@@ -1,0 +1,22 @@
+[
+  {
+    "title": "uni-app",
+    "url": "https://gitee.com/dcloud/uni-app",
+    "summary": "基于 Vue 的跨端框架，一套代码编译到 iOS/Android/小程序/H5"
+  },
+  {
+    "title": "Sa-Token",
+    "url": "https://gitee.com/dromara/sa-token",
+    "summary": "轻量级 Java 权限认证框架，登录认证、权限、踢人下线一站式解决"
+  },
+  {
+    "title": "openEuler kernel",
+    "url": "https://gitee.com/openeuler/kernel",
+    "summary": "开源操作系统 openEuler 的内核源码仓库"
+  },
+  {
+    "title": "MindSpore 文档",
+    "url": "https://gitee.com/mindspore/docs",
+    "summary": "华为昇思 MindSpore 深度学习框架的官方文档仓库"
+  }
+]
