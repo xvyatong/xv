@@ -24,7 +24,7 @@
 | 爬虫来源和候选 | `NLG_CRAWLER_PATH=/var/lib/xv/admin/crawler.json` | 后台私有，含来源配置、待审候选及预览。 |
 | 审计日志 | `NLG_AUDIT_PATH=/var/lib/xv/admin/audit.log` | 后台写，访客无权访问。 |
 | 数据备份 | `NLG_BACKUPS_PATH=/var/lib/xv/admin/backups` | 后台收录时保留旧内容；运维完整快照另存。均不公开。 |
-| 后台密钥 | `/etc/xv/admin.env`（也可用服务器已有的秘密存储） | 只给后台进程，包含 `ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET` 等。不放 Git、构建或 Web 根目录。 |
+| 后台密钥 | `/etc/xv/admin.env`（也可用服务器已有的秘密存储） | 只给后台进程，包含 `ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET`。每日任务还可放 `GITHUB_TOKEN`（公开仓库只读）和 `TENCENT_AGENT_API_KEY`。不放 Git、构建或 Web 根目录。 |
 
 同机：后台可写内容目录并原子替换 JSON，访客只读，替换后读权限不丢。分机：`NLG_ENTRIES_PATH` 同名不等于文件共享；用已批准的私有共享存储，或把已收录内容及其引用的必要正文一起同步为访客只读快照，再构建。不要同步管理员状态或秘密，也不要用访客副本反向覆盖主文件。
 
@@ -42,6 +42,12 @@
 1. 登录后台的 `/crawler`。运行来源后，新候选和已收录条目在同一张表；待审或驳回仍保留在后台，不上访客站。
 2. 审核并编辑预览后点「确认收录」。后台校验、查重、备份原内容并原子写入新条目的 `status: "published"` 到 `NLG_ENTRIES_PATH`。它不覆盖旧条目，不改赞数，也不导出文件、创建内容 PR 或自动上线。
 3. 同机从同一份内容读取；分机先更新访客只读快照。用最新路径重建访客站并切换构建产物，确认该条目正常出现、待审仍不出现。点赞是运行时数据，不需重建。
+
+## 5.1 每日 GitHub 任务
+
+`npm run crawler:daily` 只检查已收录的 GitHub 链接（只打标，不取消发布），并把待审补到大约 10 条。项目以英文为主时，才用腾讯云写成中文说明，英文原文保留。不克隆仓库，不加 Gitee 发现源，不自动确认收录。
+
+生产用外置的 `NLG_ENTRIES_PATH` 和 `NLG_CRAWLER_PATH`，密钥从 `/etc/xv/admin.env` 读。cron 和 systemd 示例写在 README，本仓库不往服务器安装定时任务。
 
 ## 6. 先问域名模式，再改配置
 

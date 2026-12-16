@@ -2,6 +2,7 @@ import { SaxesParser } from 'saxes';
 import { isPublicHostname, publicUrl } from '../../shared/public-url.mjs';
 import { KINDS } from '../../shared/vaults.mjs';
 import { FeedError, fetchFeed } from './feed-fetch.mjs';
+import { cleanGithub } from './github-repo.mjs';
 
 export const MAX_SOURCES = 6;
 const MAX_ITEMS = 25;
@@ -12,17 +13,18 @@ const METRIC_PATH = /^[a-zA-Z]\w{0,31}(?:\.[a-zA-Z]\w{0,31}){0,3}$/;
 export const ADAPTERS = {
   github: {
     label: 'GitHub · 公开仓库搜索',
-    example: 'https://api.github.com/search/repositories?q=topic%3Aproductivity+stars%3A%3E100&sort=stars&order=desc&per_page=10',
+    example: 'https://api.github.com/search/repositories?q=topic%3Aproductivity+stars%3A%3E100+fork%3Afalse+archived%3Afalse&sort=stars&order=desc&per_page=10',
     vault: 'tools', kind: 'tool', popularity: [['stars', 'GitHub 星标数'], NONE],
     allows: (url) => url.hostname === 'api.github.com' && url.pathname === '/search/repositories' &&
-      onlyParams(url, ['q', 'sort', 'order', 'per_page']) &&
+      onlyParams(url, ['q', 'sort', 'order', 'per_page', 'page']) &&
       Boolean(url.searchParams.get('q')?.trim()) &&
       (!url.searchParams.has('sort') || url.searchParams.get('sort') === 'stars') &&
       (!url.searchParams.has('order') || ['asc', 'desc'].includes(url.searchParams.get('order'))) &&
-      /^(?:[1-9]|1\d|2[0-5])$/.test(url.searchParams.get('per_page') || ''),
+      /^(?:[1-9]|1\d|2[0-5])$/.test(url.searchParams.get('per_page') || '') &&
+      (!url.searchParams.has('page') || /^(?:[1-9]|10)$/.test(url.searchParams.get('page') || '')),
     parse: (text) => list(json(text)?.items).map((item) => ({
       title: item?.name, url: expectedLink(item?.html_url, 'github.com', /^\/[\w.-]+\/[\w.-]+\/?$/),
-      context: item?.description, metric: item?.stargazers_count,
+      context: item?.description, metric: item?.stargazers_count, github: cleanGithub(item),
     })),
   },
   itch: {
@@ -132,7 +134,9 @@ export async function collectSource(source, hosts, transport = fetchFeed) {
     const metric = nonnegative(row.metric);
     const rank = source.popularity === 'rank' ? index + 1 : null;
     const metricValue = ['stars', 'views', 'field'].includes(source.popularity) ? metric : null;
-    candidates.push({ title, url: target.href, context: plain(row.context, 240), rank, metric: metricValue });
+    const candidate = { title, url: target.href, context: plain(row.context, 240), rank, metric: metricValue };
+    if (source.adapter === 'github' && row.github) candidate.github = row.github;
+    candidates.push(candidate);
   }
   return { candidates, skipped: rows.length - candidates.length };
 }
