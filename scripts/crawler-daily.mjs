@@ -58,6 +58,7 @@ export async function main() {
       state: loadState(statePath), entries, transport,
       pendingTarget: settings.pendingTarget,
       activityDays: settings.activityDays,
+      query: settings.query,
     });
     saveState(statePath, next);
     try {

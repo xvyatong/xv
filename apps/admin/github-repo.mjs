@@ -6,7 +6,38 @@ export const PENDING_TARGET = 10;
 export const MAX_SEARCH_PAGES = 3;
 export const ACTIVITY_DAYS = 180;
 export const MISSING_FLAG_AFTER = 3;
+export const BUILTIN_SOURCE_ID = 'github-builtin';
+export const DEFAULT_GITHUB_QUERY = 'stars:>100';
+export const GITHUB_QUERY_PATTERN = '[A-Za-z0-9][A-Za-z0-9:><.+_*= -]{0,79}';
 const TEXT_LIMIT = 1500;
+const QUERY_PATTERN = new RegExp(`^(?:${GITHUB_QUERY_PATTERN})$`);
+
+export function isBuiltinGithubSource(source) {
+  return source?.id === BUILTIN_SOURCE_ID || source?.builtin === true;
+}
+
+export function githubQuery(value) {
+  const text = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return QUERY_PATTERN.test(text) ? text : DEFAULT_GITHUB_QUERY;
+}
+
+export function githubSearchSource(query = DEFAULT_GITHUB_QUERY) {
+  const url = new URL('https://api.github.com/search/repositories');
+  url.searchParams.set('q', githubQuery(query));
+  url.searchParams.set('sort', 'stars');
+  url.searchParams.set('order', 'desc');
+  url.searchParams.set('per_page', '10');
+  return {
+    id: BUILTIN_SOURCE_ID,
+    adapter: 'github',
+    name: '内置热门公开仓库',
+    url: url.href,
+    vault: 'tools',
+    kind: 'tool',
+    popularity: 'stars',
+    builtin: true,
+  };
+}
 
 export function githubRepoKey(raw) {
   const canonical = canonicalUrl(raw);

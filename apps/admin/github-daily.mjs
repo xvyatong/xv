@@ -1,9 +1,9 @@
 import { ADAPTERS, collectSource } from './feed-adapters.mjs';
 import { FeedError } from './feed-fetch.mjs';
 import {
-  ACTIVITY_DAYS, MAX_SEARCH_PAGES, PENDING_TARGET, candidateId, classifyGitHubError, cleanGithub,
-  dailySearchUrl, githubReadmeApi, githubRepoApi, githubRepoKey, interpretRepo, isEnglishPrimary,
-  nextLinkCheck, plainExcerpt,
+  ACTIVITY_DAYS, BUILTIN_SOURCE_ID, MAX_SEARCH_PAGES, PENDING_TARGET, candidateId, classifyGitHubError,
+  cleanGithub, dailySearchUrl, githubReadmeApi, githubRepoApi, githubRepoKey, githubSearchSource,
+  interpretRepo, isBuiltinGithubSource, isEnglishPrimary, nextLinkCheck, plainExcerpt,
 } from './github-repo.mjs';
 import { explainWithTencent } from './tencent-agent.mjs';
 import { canonicalUrl } from '../../shared/entry-duplicates.mjs';
@@ -187,17 +187,41 @@ function clampInt(value, min, max, fallback) {
   return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
 }
 
+function discoverFailure(error) {
+  const message = error instanceof FeedError ? error.message : '';
+  if (/HTTP 401/.test(message) || /未授权或禁止访问/.test(message)) {
+    return 'GitHub 拒绝了这次搜索（未授权）。请在服务器环境变量里配置只读 GITHUB_TOKEN。待审保持原样。';
+  }
+  if (/限流|HTTP 429/.test(message)) {
+    return 'GitHub 搜索被限流。请稍后重试，或配置只读 GITHUB_TOKEN 提高额度。待审保持原样。';
+  }
+  if (message.includes('待审')) return message;
+  if (message) return `${message.replace(/。$/, '')}，待审保持原样。`;
+  return '搜索失败，待审保持原样。';
+}
+
+function sourcesForDiscover(state, query) {
+  const custom = state.sources.filter((source) => source?.adapter === 'github' && !isBuiltinGithubSource(source));
+  if (custom.length) return { sources: custom, builtin: false };
+  const builtin = githubSearchSource(query);
+  const index = state.sources.findIndex((source) => source?.id === BUILTIN_SOURCE_ID);
+  if (index >= 0) state.sources[index] = builtin;
+  else state.sources.push(builtin);
+  return { sources: [builtin], builtin: true };
+}
+
 async function fillPending(state, entries, transport, now, options = {}) {
   const target = clampInt(options.pendingTarget, 1, 30, PENDING_TARGET);
   const days = clampInt(options.activityDays, 7, 3650, ACTIVITY_DAYS);
   const signal = options.signal;
   const report = { added: 0, pending: openCandidates(state, entries).length, pages: 0, error: '', message: '' };
-  const sources = state.sources.filter((source) => source.adapter === 'github');
-  if (!sources.length) {
-    report.message = '还没有 GitHub 来源。在爬虫工作台保存一条公开仓库搜索后，每日任务才会补候选。';
+  if (report.pending >= target) {
+    report.message = `待审已有约 ${target} 条，今天不添加。`;
     return report;
   }
-  if (report.pending >= target) {
+  const { sources, builtin } = sourcesForDiscover(state, options.query);
+  if (openCandidates(state, entries).length >= target) {
+    report.pending = openCandidates(state, entries).length;
     report.message = `待审已有约 ${target} 条，今天不添加。`;
     return report;
   }
@@ -224,7 +248,7 @@ async function fillPending(state, entries, transport, now, options = {}) {
         result = await collectSource({ ...source, url }, new Set(), tracked);
       } catch (error) {
         if (error?.code === 'MODULE_PAUSED' || error?.code === 'ABORT_ERR' || signal?.aborted) throw pausedError();
-        report.error = error instanceof FeedError ? error.message : '搜索失败，待审保持原样。';
+        report.error = discoverFailure(error);
         break;
       }
       report.pages += 1;
@@ -252,7 +276,11 @@ async function fillPending(state, entries, transport, now, options = {}) {
     }
   }
   report.pending = openCandidates(state, entries).length;
-  if (!report.error && !report.message) report.message = `新增 ${report.added} 条待审。`;
+  if (!report.error && !report.message) {
+    report.message = builtin
+      ? `使用内置热门搜索，新增 ${report.added} 条待审。`
+      : `新增 ${report.added} 条待审。`;
+  }
   return report;
 }
 
@@ -285,7 +313,7 @@ export function summarizeDaily(daily) {
 
 export async function runGithubDaily({
   state, entries, transport, explain = explainWithTencent, now = new Date(), signal,
-  pendingTarget = PENDING_TARGET, activityDays = ACTIVITY_DAYS,
+  pendingTarget = PENDING_TARGET, activityDays = ACTIVITY_DAYS, query,
 }) {
   const next = blankState(state);
   const at = now instanceof Date ? now.getTime() : Number(now) || Date.now();
@@ -298,7 +326,9 @@ export async function runGithubDaily({
   try {
     throwIfPaused(signal);
     next.daily.link = await checkLinks(next, entries, transport, now, signal);
-    next.daily.discover = await fillPending(next, entries, transport, now, { pendingTarget, activityDays, signal });
+    next.daily.discover = await fillPending(next, entries, transport, now, {
+      pendingTarget, activityDays, query, signal,
+    });
     next.daily.explain = await explainPending(next, entries, transport, explain, signal);
     return next;
   } catch (error) {
