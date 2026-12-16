@@ -25,9 +25,9 @@ export function agentChatUrl(raw = '') {
   if (url.protocol !== 'https:' || url.username || url.password || url.port || !HOST.test(url.hostname)) {
     throw new Error('腾讯云接口地址不在允许范围内。');
   }
-  if (url.pathname === '/' || url.pathname === '') url.pathname = '/v1/chat/completions';
-  else if (url.pathname.endsWith('/v1')) url.pathname = `${url.pathname}/chat/completions`;
-  else if (!url.pathname.endsWith('/chat/completions')) throw new Error('腾讯云接口地址不在允许范围内。');
+  if (url.pathname === '/' || url.pathname === '') url.pathname = '/v1/responses';
+  else if (url.pathname.endsWith('/v1')) url.pathname = `${url.pathname}/responses`;
+  else if (!url.pathname.endsWith('/responses')) throw new Error('腾讯云接口地址不在允许范围内。');
   url.search = '';
   url.hash = '';
   return url;
@@ -62,10 +62,23 @@ function sectionBody(parsed) {
   }).filter(Boolean).join('\n\n');
 }
 
+function responseText(data) {
+  if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text;
+  const parts = [];
+  for (const item of data?.output || []) {
+    for (const block of item?.content || []) {
+      if (block?.type === 'output_text' && typeof block.text === 'string') parts.push(block.text);
+    }
+  }
+  if (parts.length) return parts.join('');
+  const content = data?.choices?.[0]?.message?.content;
+  return typeof content === 'string' ? content : '';
+}
+
 export function parseExplanation(raw) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) return null;
+  const content = responseText(data);
+  if (!content.trim()) return null;
   const fenced = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const start = fenced.indexOf('{');
   const end = fenced.lastIndexOf('}');
@@ -140,11 +153,9 @@ export async function explainWithTencent(input, { env = process.env, post = defa
   }
   const body = JSON.stringify({
     model,
+    instructions: SYSTEM,
+    input: explanationPrompt(input),
     stream: false,
-    messages: [
-      { role: 'system', content: SYSTEM },
-      { role: 'user', content: explanationPrompt(input) },
-    ],
   });
   try {
     const text = await post(endpoint, { key, body });
