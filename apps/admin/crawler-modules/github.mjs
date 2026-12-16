@@ -9,7 +9,7 @@ export const manifest = {
   id: 'github',
   name: 'GitHub 采集',
   version: '1.1.0',
-  summary: '勾选后点开始即可。没有自建来源时，用内置热门公开仓库搜索补待审。不克隆仓库，图片只用外链。英文项目有腾讯云密钥才写中文说明。',
+  summary: '勾选后点开始即可。没有自建来源时，用内置热门公开仓库搜索补待审。不克隆仓库。图片只用 README 热链，没有就空着。英文项目有腾讯云密钥才写简短中文说明。',
   capabilities: ['start', 'pause', 'schedule', 'settings'],
 };
 

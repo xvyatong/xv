@@ -6,7 +6,7 @@ const ALLOWED_BINS = new Set(['git', 'npm', 'systemctl']);
 export function redact(text) {
   return String(text || '')
     .replace(/\/\/[^/\s:]+:[^@/\s]+@/g, '//***@')
-    .replace(/(DEPLOY_HMAC_SECRET|ADMIN_PASSWORD|ADMIN_SESSION_SECRET|GITHUB_TOKEN|TENCENT_AGENT_API_KEY|PRIVATE[_-]?TOKEN)=\S+/gi, '$1=***')
+    .replace(/(DEPLOY_HMAC_SECRET|ADMIN_PASSWORD|ADMIN_SESSION_SECRET|GITHUB_TOKEN|TENCENT_AGENT_API_KEY|TENCENT_AGENT_API_ID|PRIVATE[_-]?TOKEN)=\S+/gi, '$1=***')
     .replace(/[\r\n]+/g, ' ')
     .slice(0, 400);
 }

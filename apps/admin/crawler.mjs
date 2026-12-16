@@ -9,7 +9,7 @@ import { isHttpUrl } from '../../shared/html.mjs';
 import { publicUrl } from '../../shared/public-url.mjs';
 import { entryTitleField } from '../../shared/vaults.mjs';
 import { collectSource, configuredFeedHosts, MAX_SOURCES, validateSource } from './feed-adapters.mjs';
-import { candidateId, githubRepoKey, isBuiltinGithubSource, tagSuggestions } from './github-repo.mjs';
+import { candidateId, githubRepoKey, isBuiltinGithubSource, storedProjectImages, tagSuggestions } from './github-repo.mjs';
 import { keptEnglish } from './github-daily.mjs';
 import { FeedError } from './feed-fetch.mjs';
 import { candidatePage, crawlerPage, settingsPage } from './crawler-html.mjs';
@@ -211,7 +211,8 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
         [entryTitleField(form.vault)]: form.title, summary_zh: form.summary_zh, tags: form.tags,
       };
       if (Object.hasOwn(form, 'name_en')) input.name_en = form.name_en;
-      if (Object.hasOwn(form, 'image_url')) input.image_urls = String(form.image_url || '').trim() ? [String(form.image_url).trim()] : [];
+      if (Object.hasOwn(form, 'image_urls')) input.image_urls = form.image_urls;
+      else if (Object.hasOwn(form, 'image_url')) input.image_urls = String(form.image_url || '').trim() ? [String(form.image_url).trim()] : [];
       if (Object.hasOwn(form, 'body_md')) input.body_md = form.body_md;
       const result = validateEntry(input);
       const duplicate = result.ok ? current.find(result.entry) : '';
@@ -249,7 +250,6 @@ function candidateDraft(item) {
   const vault = source.adapter === 'github' && source.vault === 'demands' ? 'tools' : source.vault;
   const kind = vault === source.vault ? source.kind : 'tool';
   const tags = tagSuggestions(item.github?.topics);
-  const image = item.github?.avatarUrl || '';
   return {
     id: `${slug || 'feed'}-${ref}`, slug: `${slug || 'feed'}-${ref}`, vault, kind,
     status: 'draft', [entryTitleField(vault)]: item.title.slice(0, 80),
@@ -257,7 +257,7 @@ function candidateDraft(item) {
     summary_zh: String(item.explanation?.summaryZh || '').slice(0, 500),
     body_md: String(item.explanation?.bodyZh || ''),
     tags, tag_source: tags.length ? 'auto' : 'manual',
-    image_urls: image ? [image] : [],
+    image_urls: storedProjectImages(item),
     source: { note: '原始来源', url: item.url }, origin: 'crawler',
   };
 }

@@ -54,7 +54,7 @@ export function validateEntry(input, { existingIds = [] } = {}) {
   for (const url of imageUrls) {
     if (!isHttpUrl(url)) errors.push(`配图只能是 http(s) 外链：${url}`);
   }
-  if (imageUrls.length > 12) errors.push('配图外链最多 12 条。');
+  if (imageUrls.length > 100) errors.push('配图外链最多 100 条。');
 
   const sourceUrl = String(input.source?.url || input.source_url || '').trim();
   if (sourceUrl && !isHttpUrl(sourceUrl)) errors.push('来源链接只能是 http(s)。');

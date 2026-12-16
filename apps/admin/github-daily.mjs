@@ -3,7 +3,8 @@ import { FeedError } from './feed-fetch.mjs';
 import {
   ACTIVITY_DAYS, BUILTIN_SOURCE_ID, MAX_SEARCH_PAGES, PENDING_TARGET, candidateId, classifyGitHubError,
   cleanGithub, dailySearchUrl, githubReadmeApi, githubRepoApi, githubRepoKey, githubSearchSource,
-  interpretRepo, isBuiltinGithubSource, isEnglishPrimary, nextLinkCheck, plainExcerpt,
+  interpretRepo, isBuiltinGithubSource, isEnglishPrimary, nextLinkCheck, plainExcerpt, projectImageUrls,
+  readmeImageBase, readmeMarkdown,
 } from './github-repo.mjs';
 import { explainWithTencent } from './tencent-agent.mjs';
 import { canonicalUrl } from '../../shared/entry-duplicates.mjs';
@@ -87,34 +88,28 @@ async function readJson(transport, url, signal) {
 }
 
 export function readmeText(payload) {
-  if (!payload || typeof payload !== 'object') return '';
-  if (payload.encoding === 'base64' && typeof payload.content === 'string') {
-    try {
-      return plainExcerpt(Buffer.from(payload.content.replace(/\s/g, ''), 'base64').toString('utf8'));
-    } catch {
-      return '';
-    }
-  }
-  if (typeof payload.content === 'string') return plainExcerpt(payload.content);
-  return '';
+  return plainExcerpt(readmeMarkdown(payload));
 }
 
 async function loadReadme(item, transport, signal) {
   const url = githubReadmeApi(item.url);
-  if (!url) return '';
+  if (!url) return { markdown: '', base: '' };
   try {
-    return readmeText(await readJson(transport, url, signal));
+    const payload = await readJson(transport, url, signal);
+    return { markdown: readmeMarkdown(payload), base: readmeImageBase(payload) };
   } catch (error) {
     if (error?.code === 'MODULE_PAUSED') throw error;
-    return '';
+    return { markdown: '', base: '' };
   }
 }
 
 export async function describeCandidate(item, transport, explain, signal) {
   throwIfPaused(signal);
   const github = item.github || {};
+  const readme = await loadReadme(item, transport, signal);
+  if (!Array.isArray(item.images)) item.images = projectImageUrls(readme.markdown, readme.base);
   let basis = plainExcerpt(github.description || item.context || '');
-  if (!basis) basis = await loadReadme(item, transport, signal);
+  if (!basis) basis = plainExcerpt(readme.markdown);
   const primary = isEnglishPrimary(basis);
   item.english = { primary, original: basis };
   if (!primary) {
@@ -125,6 +120,8 @@ export async function describeCandidate(item, transport, explain, signal) {
   try {
     result = await explain({
       name: github.fullName || github.name || item.title,
+      url: item.url,
+      homepage: github.homepage || '',
       description: github.description || '',
       topics: github.topics || [],
       language: github.language || '',
@@ -291,7 +288,13 @@ async function explainPending(state, entries, transport, explain, signal) {
     for (const item of state.batches[source.id]?.items || []) {
       throwIfPaused(signal);
       if (!item || item.rejected || item.publishedId || inLibrary(item.url, entries)) continue;
-      if (!needsExplanation(item)) continue;
+      if (!needsExplanation(item)) {
+        if (!Array.isArray(item.images)) {
+          const readme = await loadReadme(item, transport, signal);
+          item.images = projectImageUrls(readme.markdown, readme.base);
+        }
+        continue;
+      }
       const outcome = await describeCandidate(item, transport, explain, signal);
       report[outcome] = (report[outcome] || 0) + 1;
     }
