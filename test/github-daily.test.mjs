@@ -64,12 +64,16 @@ test('英文判断、搜索条件和链接标记', () => {
 
 test('腾讯云只接受允许的地址，并保留英文改写', async () => {
   assert.equal(agentChatUrl('').hostname, 'tokenhub.tencentmaas.com');
-  assert.equal(agentChatUrl('').pathname, '/v1/chat/completions');
+  assert.equal(agentChatUrl('').pathname, '/v1/responses');
   assert.throws(() => agentChatUrl('http://tokenhub.tencentmaas.com/v1'), /允许范围/);
   assert.throws(() => agentChatUrl('https://api.hunyuan.cloud.tencent.com/v1'), /允许范围/);
+  assert.throws(() => agentChatUrl('https://tokenhub.tencentmaas.com/v1/chat/completions'), /允许范围/);
   assert.throws(() => agentChatUrl('https://evil.example.net/v1'), /允许范围/);
   const parsed = parseExplanation({
-    choices: [{ message: { content: '```json\n{"summary_zh":"用来计时，适合短时专注。","source_zh":"来自 acme/english。","can_zh":"给短时工作计时。","how_zh":"打开后设十分钟。","download_zh":""}\n```' } }],
+    output: [{
+      type: 'message',
+      content: [{ type: 'output_text', text: '```json\n{"summary_zh":"用来计时，适合短时专注。","source_zh":"来自 acme/english。","can_zh":"给短时工作计时。","how_zh":"打开后设十分钟。","download_zh":""}\n```' }],
+    }],
   });
   assert.equal(parsed.summaryZh, '用来计时，适合短时专注。');
   assert.match(parsed.bodyZh, /## 来源/);
@@ -100,6 +104,21 @@ test('腾讯云只接受允许的地址，并保留英文改写', async () => {
   });
   assert.equal(skipped.reason, 'unconfigured');
   assert.equal(posted, 0);
+  let sent;
+  const explained = await explainWithTencent({ name: 'english', original: english }, {
+    env: { TENCENT_AGENT_API_KEY: 'sk-testkey12' },
+    post(url, { body }) {
+      sent = { href: String(url), body: JSON.parse(body) };
+      return '{"output":[{"type":"message","content":[{"type":"output_text","text":"{\\"summary_zh\\":\\"用来计时。\\",\\"source_zh\\":\\"acme\\"}"}]}]}';
+    },
+  });
+  assert.equal(sent.href, 'https://tokenhub.tencentmaas.com/v1/responses');
+  assert.equal(sent.body.model, 'hy4-flash');
+  assert.equal(sent.body.stream, false);
+  assert.match(sent.body.instructions, /summary_zh/);
+  assert.match(sent.body.input, new RegExp(english));
+  assert.equal(sent.body.messages, undefined);
+  assert.equal(explained.summaryZh, '用来计时。');
   const entry = keptEnglish({ body_md: '中文说明。', summary_zh: '用来计时。' }, {
     english: { primary: true, original: english },
   });

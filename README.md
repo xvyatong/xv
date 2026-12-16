@@ -182,7 +182,7 @@ node --env-file=/etc/xv/admin.env scripts/crawler-daily.mjs
 |---|---|
 | `GITHUB_TOKEN` | 可选。GitHub 公开仓库的只读令牌，只发给 `api.github.com`。不要授予写入、删除或管理权限。 |
 | `TENCENT_AGENT_API_KEY` | 可选。TokenHub 控制台的 API Key，请求头用 `Authorization: Bearer`。没有它就跳过中文说明。写在 `/etc/xv/admin.env`，改完重启后台。不要打印。 |
-| `TENCENT_AGENT_BASE_URL` | 可选。默认 `https://tokenhub.tencentmaas.com/v1`。只接受这个主机。 |
+| `TENCENT_AGENT_BASE_URL` | 可选。默认 `https://tokenhub.tencentmaas.com/v1`，实际请求 `/v1/responses`。只接受这个主机。 |
 | `TENCENT_AGENT_MODEL` | 可选。默认 `hy4-flash`。也可以设 `hy4`。 |
 | `NLG_ENTRIES_PATH` / `NLG_CRAWLER_PATH` | 生产必须是仓库外的绝对路径。每日任务读内容、只写爬虫私有文件。 |
 
