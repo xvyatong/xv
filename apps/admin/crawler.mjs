@@ -9,6 +9,8 @@ import { isHttpUrl } from '../../shared/html.mjs';
 import { publicUrl } from '../../shared/public-url.mjs';
 import { entryTitleField } from '../../shared/vaults.mjs';
 import { collectSource, configuredFeedHosts, MAX_SOURCES, validateSource } from './feed-adapters.mjs';
+import { candidateId, githubRepoKey, tagSuggestions } from './github-repo.mjs';
+import { keptEnglish } from './github-daily.mjs';
 import { FeedError } from './feed-fetch.mjs';
 import { candidatePage, crawlerPage, settingsPage } from './crawler-html.mjs';
 
@@ -38,7 +40,7 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
   function overview(state, session, search, message) {
     return crawlerPage({
       state, session, search, message, running,
-      items: unifiedRows(candidates(state), readEntries(entriesFile)),
+      items: unifiedRows(candidates(state), readEntries(entriesFile), state.linkChecks),
     });
   }
 
@@ -64,18 +66,21 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
           validateSource(source, hosts); // Deployment allowlist may have changed.
           const result = await collectSource(source, hosts, transport);
           const known = duplicateEntries([...readEntries(entriesFile), ...candidates(state).map(originalItem)]);
+          const repoKeys = source.adapter === 'github' ? githubKeys(readEntries(entriesFile), candidates(state)) : null;
           const retained = new Map(previous.items.map((item) => [item.id, item]));
           let added = 0;
           let duplicates = 0;
           for (const item of result.candidates) {
-            const key = crypto.createHash('sha256').update(`${source.id}\n${canonicalUrl(item.url)}`).digest('hex').slice(0, 24);
+            const key = candidateId(source.id, item.url);
             const old = retained.get(key);
+            const repo = source.adapter === 'github' ? githubRepoKey(item.url) : '';
             if (old) {
-              retained.set(key, { ...old, rank: item.rank, metric: item.metric });
-            } else if (known.find(originalItem(item))) {
+              retained.set(key, { ...old, rank: item.rank, metric: item.metric, context: item.context || old.context, github: item.github || old.github });
+            } else if (repo ? repoKeys.has(repo) : known.find(originalItem(item))) {
               duplicates++;
             } else {
-              known.add(originalItem(item));
+              if (repo) repoKeys.add(repo);
+              else known.add(originalItem(item));
               retained.set(key, { ...item, id: key });
               added++;
             }
@@ -174,7 +179,7 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
         const duplicate = current.find(item.review.entry);
         if (duplicate) return reject(duplicate);
         if (!publicUrl(item.url) || item.review.entry.source?.url !== item.url) return reject('来源网址无效，请更新预览。');
-        const result = saveEntry({ ...item.review.entry, status: 'published', updated: '' }, {
+        const result = saveEntry(keptEnglish({ ...item.review.entry, status: 'published', updated: '' }, item), {
           file: entriesFile, allowWrite: true, createOnly: true, backupDir,
         });
         if (!result.ok) return reject(result.errors.join('；'));
@@ -189,6 +194,9 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
         vault: form.vault, kind: form.kind, name_zh: '', title_zh: '',
         [entryTitleField(form.vault)]: form.title, summary_zh: form.summary_zh, tags: form.tags,
       };
+      if (Object.hasOwn(form, 'name_en')) input.name_en = form.name_en;
+      if (Object.hasOwn(form, 'image_url')) input.image_urls = String(form.image_url || '').trim() ? [String(form.image_url).trim()] : [];
+      if (Object.hasOwn(form, 'body_md')) input.body_md = form.body_md;
       const result = validateEntry(input);
       const duplicate = result.ok ? current.find(result.entry) : '';
       const message = duplicate || result.errors.join('；');
@@ -208,11 +216,33 @@ function candidateDraft(item) {
   const source = item.source;
   const slug = item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 56).replace(/-$/, '');
   const ref = crypto.createHash('sha256').update(canonicalUrl(item.url)).digest('hex').slice(0, 10);
+  const vault = source.adapter === 'github' && source.vault === 'demands' ? 'tools' : source.vault;
+  const kind = vault === source.vault ? source.kind : 'tool';
+  const tags = tagSuggestions(item.github?.topics);
+  const image = item.github?.avatarUrl || '';
   return {
-    id: `${slug || 'feed'}-${ref}`, slug: `${slug || 'feed'}-${ref}`, vault: source.vault, kind: source.kind,
-    status: 'draft', [entryTitleField(source.vault)]: item.title.slice(0, 80), summary_zh: '', tags: [],
+    id: `${slug || 'feed'}-${ref}`, slug: `${slug || 'feed'}-${ref}`, vault, kind,
+    status: 'draft', [entryTitleField(vault)]: item.title.slice(0, 80),
+    name_en: item.github?.name || '',
+    summary_zh: String(item.explanation?.summaryZh || '').slice(0, 500),
+    body_md: String(item.explanation?.bodyZh || ''),
+    tags, tag_source: tags.length ? 'auto' : 'manual',
+    image_urls: image ? [image] : [],
     source: { note: '原始来源', url: item.url }, origin: 'crawler',
   };
+}
+
+function githubKeys(entries, items) {
+  const keys = new Set();
+  for (const entry of entries) {
+    const key = githubRepoKey(entry?.source?.url);
+    if (key) keys.add(key);
+  }
+  for (const item of items) {
+    const key = githubRepoKey(item?.url);
+    if (key) keys.add(key);
+  }
+  return keys;
 }
 
 function originalItem(item) {
@@ -224,7 +254,7 @@ function matchesReviewedCandidate(entry, item) {
     (entry.id === item.review?.entry.id && canonicalUrl(entry.source.url) === canonicalUrl(item.url));
 }
 
-function unifiedRows(items, entries) {
+function unifiedRows(items, entries, linkChecks = {}) {
   const receipts = new Map(items.filter((item) => item.publishedId).map((item) => [item.publishedId, item]));
   const snapshots = new Map(items.filter((item) => item.review).map((item) => [canonicalUrl(item.url), item]));
   const known = duplicateEntries(entries);
@@ -236,9 +266,11 @@ function unifiedRows(items, entries) {
     const url = isHttpUrl(entry.source.url) ? entry.source.url : '';
     const host = url ? new URL(url).hostname : '';
     const source = matched?.source || { id: host ? `host:${host}` : 'manual', name: host || '手工条目' };
+    const repo = githubRepoKey(entry.source?.url);
     return {
       ...matched, title: displayTitle(entry), url, source,
       vault: entry.vault, status: entry.status, editHref: `/edit?id=${encodeURIComponent(entry.id)}`,
+      linkCheck: repo ? linkChecks?.[repo] : null,
     };
   });
   for (const item of items) {

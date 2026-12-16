@@ -41,24 +41,37 @@ function retryAfter(value) {
 }
 
 // Keep the hostname for TLS/SNI, but make the connection use the checked DNS answer.
-function request(url, address, signal) {
+function request(url, address, signal, extraHeaders = {}) {
+  const headers = {
+    'user-agent': 'New-Living-Guide-Feed-Reader/1.0',
+    accept: extraHeaders.accept || 'application/json, application/rss+xml, application/atom+xml, application/xml, text/xml',
+    'accept-encoding': 'identity',
+  };
+  if (extraHeaders.authorization) headers.authorization = extraHeaders.authorization;
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       agent: false,
       signal,
       family: address.family,
       lookup: (_host, _options, callback) => callback(null, address.address, address.family),
-      headers: {
-        'user-agent': 'New-Living-Guide-Feed-Reader/1.0',
-        accept: 'application/json, application/rss+xml, application/atom+xml, application/xml, text/xml',
-        'accept-encoding': 'identity',
-      },
+      headers,
     }, resolve);
     req.on('error', reject);
   });
 }
 
-export async function fetchFeed(raw, { allows, resolve = lookup, connect = request } = {}) {
+export function feedHeaders(headers = {}) {
+  const extra = {};
+  if (typeof headers.accept === 'string') extra.accept = headers.accept.slice(0, 200);
+  if (typeof headers.authorization === 'string' && /^[\w .+\/=-]{8,300}$/.test(headers.authorization)) {
+    extra.authorization = headers.authorization;
+  }
+  return extra;
+}
+
+export async function fetchFeed(raw, { allows, resolve = lookup, connect, headers } = {}) {
+  const extraHeaders = feedHeaders(headers);
+  const connectRequest = connect || ((url, address, signal) => request(url, address, signal, extraHeaders));
   const signal = AbortSignal.timeout(8_000);
   let url = publicUrl(raw);
   const initialHost = url?.hostname;
@@ -72,7 +85,7 @@ export async function fetchFeed(raw, { allows, resolve = lookup, connect = reque
         ![4, 6].includes(family) || !isPublicAddress(address))) {
         throw new FeedError('来源 DNS 没有安全的公网地址。');
       }
-      const response = await connect(url, addresses.find(({ family }) => family === 4) || addresses[0], signal);
+      const response = await connectRequest(url, addresses.find(({ family }) => family === 4) || addresses[0], signal);
       const status = response.statusCode || 0;
       try {
         if ([301, 302, 303, 307, 308].includes(status)) {

@@ -69,26 +69,101 @@ HOST=127.0.0.1 PORT=4321 node dist/server/entry.mjs
 ## 从公开订阅找候选
 
 1. 在管理站登录，打开「爬虫工作台 → 配置来源」。每个来源填写名称、格式和公开 HTTPS 地址，选默认目标仓、条目种类及热度表示。内置格式可点「填入该格式示例」。最多六个来源。
-2. 回工作台，点「运行全部来源」，也可以在来源状态里单独抓取。每批每源最多读取 25 条，新候选追加到同一张表、标成「待审核」，不会覆盖已收录条目。相同网址或标题会跳过；失败保留已有候选，状态里显示原因和重试时间。
+2. 回工作台，点「运行全部来源」，也可以在来源状态里单独抓取。每批每源最多读取 25 条，新候选追加到同一张表、标成「待审核」，不会覆盖已收录条目。相同网址会跳过。GitHub 以 `owner/repo` 为准，同名的另一个仓库不会在抓取时被丢掉。其他来源仍会跳过相同标题。失败保留已有候选，状态里显示原因和重试时间。
 3. 按来源、仓、状态或标题/网址筛选，点「审阅候选」。可以调整目标仓、种类、标题和网址短名，补上中文推荐理由与标签。点「更新访客预览」，满意后点「确认收录」。也可以留待审核，或驳回后再恢复待审。
 4. 「确认收录」把这一条保存到共享内容 JSON，状态从「待审核」变成「已收录」，不会再多出一行。不需要导入、导出或开内容 PR。访客站只读取已收录（`published`）条目；使用静态构建的部署要用更新后的 JSON 重新构建才会显示。
 
 | 格式 | 可用示例 | 热度含义 |
 |---|---|---|
-| GitHub 公开仓库搜索 | `https://api.github.com/search/repositories?q=topic%3Aproductivity+stars%3A%3E100&sort=stars&order=desc&per_page=10` | 仓库星标数，非本站点赞 |
+| GitHub 公开仓库搜索 | `https://api.github.com/search/repositories?q=topic%3Aproductivity+stars%3A%3E100+fork%3Afalse+archived%3Afalse&sort=stars&order=desc&per_page=10` | 仓库星标数，非本站点赞 |
 | itch.io 网页游戏评分榜 | `https://itch.io/games/top-rated/platform-web.xml` | 来源评分榜里的次序；不是下载或游玩次数 |
 | YouTube 频道视频 Atom | `https://www.youtube.com/feeds/videos.xml?channel_id=UCLA_DiR1FfKNvjuUpBHmylQ`（NASA） | 只读上游公开的播放量字段；缺失就标「无热度数据」，不把上传先后当排名 |
 | Apple Music 歌曲榜 | `https://rss.marketingtools.apple.com/api/v2/us/music/most-played/25/songs.json` | 指定地区榜单的次序；不是实际播放量 |
 | 自有或获许可 RSS 2.0 / Atom | HTTPS 订阅地址；RSS 条目 `title/link` 或 Atom `title` 与备用链接 | 默认无热度；仅频道明确按热度排榜时选择榜单位置 |
 | 自有或获许可 JSON / JSON Feed | HTTPS；对象数组或 `{"items":[{"title":"示例","url":"https://your-site.com/item","stats":{"views":51}}]}` | 可选 `stats.views` 一类数字字段，或已明确排名的列表 |
 
-内置适配器使用上表的公开端点，不带令牌、不登录、不下载图片或媒体，也不抓取普通网页。YouTube 只允许填频道 `channel_id`，Apple Music 可切换两字母区号以及 10/25 条榜单；GitHub 可改公开搜索查询，`per_page` 必须为 1–25。不把各来源热度相加或混排。来源可能因地区或限流不可用，留意状态并遵守适用条款；不要用通用适配器绕过限制。仅为你拥有或获许可的通用订阅配置精确主机 `NLG_CRAWLER_ALLOWED_HOSTS`，不要填带账号、密钥或签名参数的订阅网址。
+内置适配器使用上表的公开端点，不登录，不下载图片或仓库，也不抓取普通网页。手动抓取可以不带令牌。每日任务如果配置了 `GITHUB_TOKEN`，只把它发给 `api.github.com`。YouTube 只允许填频道 `channel_id`，Apple Music 可切换两字母区号以及 10/25 条榜单；GitHub 可改公开搜索查询，`per_page` 必须为 1–25。不把各来源热度相加或混排。来源可能因地区或限流不可用，留意状态并遵守适用条款；不要用通用适配器绕过限制。仅为你拥有或获许可的通用订阅配置精确主机 `NLG_CRAWLER_ALLOWED_HOSTS`，不要填带账号、密钥或签名参数的订阅网址。没有 Gitee 发现源。
 
 管理站单进程运行。每次只请求一个来源，单次请求最多 8 秒 / 1.5 MB，每个地址至少间隔一分钟，并遵守上游重试指示。只接受允许的公开 HTTPS 地址，由服务端核验 DNS 并固定连接地址；跳转不能离开来源主机和适配器路径规则。私有配置、候选和预览保存在 `.admin-private/crawler.json`（可配置 `NLG_CRAWLER_PATH`）；该路径只能由管理用户读写，不要放进公开目录或提交 Git。抓取只读内容供查重；更改来源规则或删除来源会清掉该来源的私有候选和预览，不影响已收录条目。
 
 管理站写入 `NLG_ENTRIES_PATH` 指定的内容文件，访客构建需读取同一份内容。收录时再次查重和校验，备份原文件并原子保存；不会覆盖已有条目或修改赞，不会推送 Git 或触发自动部署。逐条收录在 `NLG_BACKUPS_PATH` 下的 `crawler-*` 备份只包含收录前的 `entries.json`；下节的命令还会备份模板和已有的赞数文件。
 
-临时首页入口默认关闭。仅需调试时，为访客站构建设置 `PUBLIC_NLG_ADMIN_DEBUG=1` 和 `PUBLIC_NLG_ADMIN_URL=https://你的管理域名/crawler`（请换成真实 HTTPS 地址）；关闭后重新构建可移除入口。管理站仍要求登录，访客进程没有管理 API。
+## 首页底部的临时管理入口
+
+默认关闭，而且只在首页六仓下面、页脚上面。其他页面没有这个链接。它不会跳过登录。
+
+打开时，在**构建访客站**之前设置（正式环境把内容路径换成服务器上的绝对路径）：
+
+```bash
+PUBLIC_NLG_ADMIN_DEBUG=1 \
+  PUBLIC_NLG_ADMIN_URL=https://xv911.cn/crawler \
+  NLG_ENTRIES_PATH=/var/lib/xv/content/entries.json \
+  NLG_LIKES_PATH=/var/lib/xv/likes/likes.json \
+  npm run build
+```
+
+`PUBLIC_NLG_ADMIN_DEBUG` 必须正好是 `1`。`PUBLIC_NLG_ADMIN_URL` 必须是合法的 https 地址，不能带用户名或口令。本机开发才允许 `http://localhost`。网址无效时，页面上不出现链接，也不会写出后台地址。
+
+关掉：把 `PUBLIC_NLG_ADMIN_DEBUG` 设为 `0`（或删掉这两行），重新构建并发布访客站。只重启进程不会消失，因为这两个变量是构建时写进页面的。
+
+## 后台口令
+
+`ADMIN_PASSWORD` 是打开 `https://xv911.cn/crawler` 时要输入的口令。它不是腾讯云控制台里的「重置密码」，那个改的是登录云服务器的密码。
+
+口令写在服务器的 `/etc/xv/admin.env`，不要提交 Git，不要写进首页链接。至少 8 位，建议只用字母和数字，不要空格，也不要 `#`。同一文件里的 `ADMIN_SESSION_SECRET` 是另一串，至少 16 位，不要和口令相同。改完需要重启管理进程，新的登录才会用新口令。
+
+## 每日 GitHub 任务
+
+工作台里的「运行」按钮仍然是手动的。每天自动跑的是另一条命令，建议上海时间早上 8 点。它做两件事，都只读 GitHub 官方接口：
+
+1. 检查已收录、来源是 `github.com` 的链接。正常、已改名、已归档、找不到或暂时连不上，都只记在私有爬虫文件里。连续 3 次找不到才标成「链接待处理」。不取消发布，也不改条目里的链接。
+2. 用已保存的 GitHub 搜索，排除 fork 和已归档，按星标排序，并加上最近 180 天有推送的条件。已经在库里、待审或驳回过的仓库会跳过。待审少于大约 10 条时才补新的，已有的待审不会被清掉。最多再看 3 页。
+
+项目是不是以英文为主，只看简介；简介为空才读 README 开头的文字。英文为主时，调用腾讯云写成「怎么用、亮点在哪」的中文说明，英文原文留下来。不是英文为主就不调用。审阅页两边都显示。没有密钥或接口失败时，待审还在，中文说明留空。确认收录仍然要人在后台点。配图只保存 https 外链，不把图片文件写进服务器或 Git。不克隆仓库。
+
+先在爬虫工作台保存至少一条 GitHub 搜索来源，每日任务才有地方补候选。连不上 `api.github.com` 时，失败记在状态里，待审保持昨天的名单。
+
+命令（生产把环境文件放在服务器上，不要把密钥写进仓库）：
+
+```bash
+node --env-file=/etc/xv/admin.env scripts/crawler-daily.mjs
+```
+
+也可以 `npm run crawler:daily`。进程退出码：`0` 表示这一轮已经记完（上游失败也算记完）；`1` 表示本机配置或文件有问题；`2` 表示上一轮还在跑。内容 JSON 不会被这条命令修改。
+
+| 变量 | 作用 |
+|---|---|
+| `GITHUB_TOKEN` | 可选。GitHub 公开仓库的只读令牌，只发给 `api.github.com`。不要授予写入、删除或管理权限。 |
+| `TENCENT_AGENT_API_KEY` | 可选。腾讯云对话接口的密钥。没有它就跳过中文说明。 |
+| `TENCENT_AGENT_BASE_URL` | 可选。默认 `https://api.hunyuan.cloud.tencent.com/v1`。只接受腾讯云的 https 主机。 |
+| `TENCENT_AGENT_MODEL` | 可选。默认 `hunyuan-turbos-latest`。 |
+| `NLG_ENTRIES_PATH` / `NLG_CRAWLER_PATH` | 生产必须是仓库外的绝对路径。每日任务读内容、只写爬虫私有文件。 |
+
+下面两段是给服务器管理员看的示例，仓库不会把它安装到机器上。
+
+cron 示例（`/etc/cron.d/nlg-crawler`，路径和用户按实际机器改）：
+
+```cron
+CRON_TZ=Asia/Shanghai
+0 8 * * * nlg-admin cd /opt/xv/current && /usr/bin/node --env-file=/etc/xv/admin.env scripts/crawler-daily.mjs >> /var/lib/xv/admin/crawler-daily.log 2>&1
+```
+
+systemd 示例（同样不要直接当成已经启用的服务）：
+
+```ini
+# /etc/systemd/system/nlg-crawler.service
+[Service]
+Type=oneshot
+User=nlg-admin
+WorkingDirectory=/opt/xv/current
+ExecStart=/usr/bin/node --env-file=/etc/xv/admin.env scripts/crawler-daily.mjs
+
+# /etc/systemd/system/nlg-crawler.timer
+[Timer]
+OnCalendar=*-*-* 08:00:00
+Timezone=Asia/Shanghai
+Persistent=true
+```
 
 ## 备份
 
