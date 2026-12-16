@@ -3,24 +3,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import AdminDebugLink from '../components/AdminDebugLink.astro';
 import SearchBox from '../components/SearchBox.astro';
 import VaultCard from '../components/VaultCard.astro';
-import { SITE, VAULTS } from '../lib/vaults';
+import { VAULTS } from '../lib/vaults';
 ---
 
 <BaseLayout>
-  <section class="page-pad pt-10 pb-8 sm:pt-16 sm:pb-10 md:pt-24">
-    <p class="reveal m-0 text-xs sm:text-sm tracking-[0.14em] uppercase text-[var(--color-ink-soft)]">
-      Forever free · No signup
-    </p>
-    <h1 class="reveal reveal-delay-1 mt-3 sm:mt-4 mb-0 font-display text-[2.5rem] leading-[1.08] sm:text-5xl md:text-6xl tracking-tight text-[var(--color-ink)]">
-      {SITE.nameZh}
-      <span class="block mt-2 text-lg sm:text-[1.35rem] md:text-2xl font-normal text-[var(--color-ink-soft)] tracking-normal">
-        {SITE.nameEn}
-      </span>
-    </h1>
-    <p class="reveal reveal-delay-2 mt-4 sm:mt-5 mb-6 sm:mb-8 max-w-xl text-[0.95rem] sm:text-base md:text-lg leading-relaxed text-[var(--color-ink-soft)]">
-      {SITE.tagline}
-    </p>
-    <div class="reveal reveal-delay-3 w-full">
+  <section class="page-pad pt-6 pb-6 sm:pt-8 sm:pb-8">
+    <div class="reveal w-full">
       <SearchBox large />
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button
