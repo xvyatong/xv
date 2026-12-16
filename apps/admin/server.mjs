@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createCrawler } from './crawler.mjs';
+import { createModuleHost } from './module-host.mjs';
 import { editPage, loginPage, page, previewPage } from './html.mjs';
 import { readEntries } from '../../shared/entries.mjs';
 import { saveEntry } from '../../shared/entries-write.mjs';
@@ -39,10 +40,18 @@ export function createAdminServer(opts = {}) {
     assertDistinctDataFiles([file, auditPath, stateFile, ...(likesPath ? [likesPath] : [])]);
     assertEntriesExist(file);
   }
-  const crawler = createCrawler({ stateFile, entriesFile: file, backupDir, transport: opts.crawlerTransport,
-    allowedHosts: opts.crawlerAllowedHosts ?? process.env.NLG_CRAWLER_ALLOWED_HOSTS });
+  const moduleHost = createModuleHost({
+    stateFile, entriesFile: file, transport: opts.moduleTransport, explain: opts.moduleExplain,
+    modulesDir: opts.modulesDir, env: opts.env,
+  });
+  const stopScheduler = moduleHost.startScheduler();
+  const crawler = createCrawler({
+    stateFile, entriesFile: file, backupDir, transport: opts.crawlerTransport,
+    allowedHosts: opts.crawlerAllowedHosts ?? process.env.NLG_CRAWLER_ALLOWED_HOSTS,
+    listModules: () => moduleHost.list(),
+  });
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', 'http://127.0.0.1');
       if (url.pathname === '/assets/vault.css' && req.method === 'GET') {
@@ -69,6 +78,15 @@ export function createAdminServer(opts = {}) {
         const form = req.method === 'POST' ? await readForm(req) : null;
         if (form && !safeEqual(form.csrf || '', session.csrf)) {
           sendHtml(res, 403, page({ title: '拒绝', session, body: '<p>会话已失效，请重新登录。</p>' }));
+          return;
+        }
+        if (url.pathname === '/crawler/modules' || /^\/crawler\/modules\/[a-z][a-z0-9-]{0,40}$/.test(url.pathname)) {
+          const result = await moduleHost.handle({
+            url, method: req.method, session, form,
+            audit: (event, detail = '') => audit(auditPath, event, `${clientIp(req)} ${detail}`),
+          });
+          if (result.location) redirect(res, result.location);
+          else sendHtml(res, result.status || 200, result.html);
           return;
         }
         const result = await crawler({
@@ -152,6 +170,8 @@ export function createAdminServer(opts = {}) {
       sendHtml(res, error.status || 500, page({ title: '出错', body: `<p>${escapeHtml(message)}</p>` }));
     }
   });
+  server.on('close', stopScheduler);
+  return server;
 }
 
 async function handleLogin(req, res, ctx) {
@@ -345,7 +365,13 @@ function readForm(req) {
     });
     req.on('end', () => {
       const params = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-      resolve(Object.fromEntries(params));
+      const form = {};
+      for (const [key, value] of params) {
+        if (!Object.hasOwn(form, key)) form[key] = value;
+        else if (Array.isArray(form[key])) form[key].push(value);
+        else form[key] = [form[key], value];
+      }
+      resolve(form);
     });
     req.on('error', reject);
   });

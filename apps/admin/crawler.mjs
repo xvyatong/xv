@@ -13,10 +13,11 @@ import { candidateId, githubRepoKey, tagSuggestions } from './github-repo.mjs';
 import { keptEnglish } from './github-daily.mjs';
 import { FeedError } from './feed-fetch.mjs';
 import { candidatePage, crawlerPage, settingsPage } from './crawler-html.mjs';
+import { crawlerLockBusy, withCrawlerLock } from '../../shared/run-lock.mjs';
 
 const COOLDOWN = 60_000;
 
-export function createCrawler({ stateFile, entriesFile, backupDir, transport, allowedHosts }) {
+export function createCrawler({ stateFile, entriesFile, backupDir, transport, allowedHosts, listModules = null }) {
   const hosts = configuredFeedHosts(allowedHosts);
   let running = false;
   const id = () => crypto.randomUUID();
@@ -37,9 +38,15 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
     return state.sources.flatMap((source) => (state.batches[source.id]?.items || []).map((item) => ({ ...item, source })));
   }
 
-  function overview(state, session, search, message) {
+  async function overview(state, session, search, message) {
+    let modules = null;
+    if (listModules) {
+      try { modules = await listModules(); } catch (error) {
+        modules = { rows: [], busy: false, error: error instanceof Error ? error.message : '无法读取采集模块。' };
+      }
+    }
     return crawlerPage({
-      state, session, search, message, running,
+      state, session, search, message, running, modules,
       items: unifiedRows(candidates(state), readEntries(entriesFile), state.linkChecks),
     });
   }
@@ -101,15 +108,15 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
     } finally { running = false; }
   }
 
-  return async function crawler({ url, method, session, form, audit }) {
+  async function dispatch({ url, method, session, form, audit }) {
     const state = load();
-    const source = state.sources.find((source) => source.id === (form?.id || url.searchParams.get('id')));
+    const source = state.sources.find((item) => item.id === (form?.id || url.searchParams.get('id')));
     const items = candidates(state);
     const candidate = items.find((item) => item.id === (form?.id || url.searchParams.get('id')));
     const isPost = method === 'POST';
     const route = url.pathname;
-    if (isPost && running) return { status: 409, html: overview(state, session, url.searchParams, '已有一轮在运行，请稍后重试。') };
-    if (route === '/crawler' && method === 'GET') return { html: overview(state, session, url.searchParams) };
+    if (isPost && running) return { status: 409, html: await overview(state, session, url.searchParams, '已有一轮在运行，请稍后重试。') };
+    if (route === '/crawler' && method === 'GET') return { html: await overview(state, session, url.searchParams) };
     if (route === '/crawler/sources') {
       if (method === 'GET') return { html: settingsPage({ state, session, source }) };
       if (isPost) {
@@ -142,18 +149,18 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
     }
     if (route === '/crawler/run' && isPost) {
       const selected = form.id === 'all' ? state.sources : source ? [source] : [];
-      if (!selected.length) return { status: 400, html: overview(state, session, url.searchParams, '没有选择可抓取的来源。') };
+      if (!selected.length) return { status: 400, html: await overview(state, session, url.searchParams, '没有选择可抓取的来源。') };
       await run(state, selected);
       audit('crawler_run', selected.length);
       return { location: `/crawler${url.search}` };
     }
     if (route === '/crawler/candidate' && (method === 'GET' || isPost)) {
-      if (!candidate) return { status: 404, html: overview(state, session, url.searchParams, '这条候选已不存在。') };
+      if (!candidate) return { status: 404, html: await overview(state, session, url.searchParams, '这条候选已不存在。') };
       const draft = candidate.review?.entry || candidateDraft(candidate);
       const entries = readEntries(entriesFile);
       const collected = entries.find((entry) => matchesReviewedCandidate(entry, candidate));
       if (collected) {
-        return isPost ? { status: 409, html: overview(state, session, url.searchParams, '这条内容已收录，不会重复保存。') }
+        return isPost ? { status: 409, html: await overview(state, session, url.searchParams, '这条内容已收录，不会重复保存。') }
           : { location: `/edit?id=${encodeURIComponent(collected.id)}` };
       }
       const current = duplicateEntries(entries);
@@ -208,7 +215,21 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
       save(state);
       return { location: `/crawler/candidate?id=${item.id}` };
     }
-    return { status: 404, html: overview(state, session, url.searchParams, '没有这个爬虫页面。') };
+    return { status: 404, html: await overview(state, session, url.searchParams, '没有这个爬虫页面。') };
+  }
+
+  return async function crawler(request) {
+    const isPost = request.method === 'POST';
+    if (isPost && (running || crawlerLockBusy(stateFile))) {
+      return { status: 409, html: await overview(load(), request.session, request.url.searchParams, '已有一轮在运行，请稍后重试。') };
+    }
+    if (!isPost) return dispatch(request);
+    try {
+      return await withCrawlerLock(stateFile, () => dispatch(request));
+    } catch (error) {
+      if (error?.code !== 'CRAWLER_BUSY') throw error;
+      return { status: 409, html: await overview(load(), request.session, request.url.searchParams, '已有一轮在运行，请稍后重试。') };
+    }
   };
 }
 

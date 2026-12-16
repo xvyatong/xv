@@ -3,6 +3,7 @@ import { escapeHtml as e } from '../../shared/html.mjs';
 import { entryTitleField, KINDS, kindLabel, VAULTS } from '../../shared/vaults.mjs';
 import { renderDetail } from '../../templates/index.mjs';
 import { ADAPTERS, MAX_SOURCES } from './feed-adapters.mjs';
+import { describeCron } from './module-schedule.mjs';
 import { area, field, kindOptions, page, select } from './html.mjs';
 
 const STYLES = `
@@ -36,6 +37,10 @@ const STYLES = `
   .crawl .source-list li { border-top:1px solid var(--line); padding:.55rem 0; }
   .crawl textarea { min-height:4.7rem; }
   .crawl code { overflow-wrap:anywhere; }
+  .crawl .module-row { display:grid; gap:.45rem .8rem; border-top:1px solid var(--line); padding:.8rem 0; }
+  .crawl .module-row .check { display:flex; gap:.6rem; align-items:flex-start; color:var(--ink); font-size:1rem; }
+  .crawl input[type="checkbox"] { width:1.15rem; min-height:1.15rem; margin-top:.2rem; padding:0; accent-color:var(--jade); }
+  @media(min-width:740px) { .crawl .module-row { grid-template-columns:minmax(0,1.4fr) minmax(12rem,auto); align-items:center; } }
   @media(min-width:740px) { .crawl .filters { grid-template-columns:1.7fr repeat(3,minmax(0,1fr)) auto; } }
   @media(max-width:680px) {
     .crawl table, .crawl tbody { display:block; }
@@ -94,12 +99,15 @@ function metric(item) {
   return `${item.metric.toLocaleString('zh-CN')} ${label}`;
 }
 
-export function crawlerPage({ state, session, search, message, running, items }) {
+export function crawlerPage({ state, session, search, message, running, items, modules = null }) {
   const q = (search.get('q') || '').slice(0, 100);
   const source = search.get('source') || '';
   const vault = search.get('vault') || '';
   const status = search.get('status') || '';
   const filter = search.size ? `?${e(search.toString())}` : '';
+  const note = (search.get('module_note') || '').slice(0, 200);
+  const sourceStep = modules ? '2' : '1';
+  const tableStep = modules ? '3' : '2';
   const sources = new Map(state.sources.map((item) => [item.id, item.name]));
   for (const item of items) sources.set(item.source.id, item.source.name);
   const shown = items.filter((item) =>
@@ -111,14 +119,15 @@ export function crawlerPage({ state, session, search, message, running, items })
     <section class="hero"><p class="kicker">新生活指南 / 私有管理区</p><h1>爬虫工作台</h1>
       <p>已收录和新抓取的候选都在这张表。待审核的内容不会公开，确认收录后才会进入访客站。</p>
       ${dailyLine(state)}</section>
-    ${safeNotice(message)}
+    ${safeNotice(message || note)}
+    ${modules ? moduleBoard(modules, session) : ''}
     <div class="stats">
       <div><strong>${items.length}</strong><span class="muted">全部条目</span></div>
       <div><strong>${items.filter((item) => item.status === 'published').length}</strong><span class="muted">已收录</span></div>
       <div><strong>${items.filter((item) => item.status === 'pending').length}</strong><span class="muted">待审核</span></div>
     </div>
     <section class="panel">
-      <div class="top"><div><h2>1. 抓取来源</h2><p class="muted">手动抓取，按来源用原始榜单或数值；没有热度就如实标注。</p></div>
+      <div class="top"><div><h2>${sourceStep}. 抓取来源</h2><p class="muted">手动抓取，按来源用原始榜单或数值；没有热度就如实标注。</p></div>
         <div class="actions"><a class="button" href="/crawler/sources">配置来源</a>
         ${state.sources.length ? runButton(session, 'all', '运行全部来源', filter, running) : ''}</div></div>
       ${state.sources.length ? `<details${state.sources.some((source) => state.batches[source.id]?.status === 'error') ? ' open' : ''}>
@@ -127,7 +136,7 @@ export function crawlerPage({ state, session, search, message, running, items })
         </ul></details>` : '<p>还没有来源。点「配置来源」可从示例开始。</p>'}
     </section>
     <section class="panel">
-      <div class="top"><div><h2>2. 全部条目</h2><p class="muted">点「审阅候选」编辑并预览，满意后点「确认收录」。当前显示 ${shown.length} 条。</p></div>
+      <div class="top"><div><h2>${tableStep}. 全部条目</h2><p class="muted">点「审阅候选」编辑并预览，满意后点「确认收录」。当前显示 ${shown.length} 条。</p></div>
         <a href="/edit">手工添加条目</a></div>
       <form class="filters" method="get" action="/crawler">
         ${field('q', '标题或网址', q, 'maxlength="100" placeholder="搜索条目"')}
@@ -152,6 +161,90 @@ export function crawlerPage({ state, session, search, message, running, items })
               '审阅候选' : item.status === 'rejected' ? '查看候选' : '编辑条目'}</a></td>
           </tr>`).join('')}</tbody></table></div>` : '<p>没有符合条件的条目。可以运行来源，或清除筛选。</p>'}
     </section>`);
+}
+
+function moduleBoard(modules, session) {
+  const rows = modules.rows || [];
+  return `<section class="panel" id="crawler-modules">
+    <div class="top"><div><h2>1. 采集模块</h2>
+      <p class="muted">每个已安装的模块一行。勾选后可以一起开始，或一起打开自动运行。暂停会停掉正在跑的这一轮，并关掉自动运行，直到你点恢复。</p>
+      <p class="muted">打开自动后，只要这个管理站开着，就会按时间表跑。默认每天早上 8:00（上海）。服务器上另挂的定时命令不会跟着暂停。</p>
+    </div></div>
+    ${safeNotice(modules.error)}
+    ${modules.busy ? '<p class="muted">有别的抓取正在写同一份数据，请等它结束再点开始。</p>' : ''}
+    <form id="module-bulk" method="post" action="/crawler/modules">${csrf(session)}
+      <div class="actions"><button class="primary" name="action" value="start">开始所选</button>
+        <button name="action" value="enable-auto">打开所选的自动运行</button></div>
+    </form>
+    ${rows.length ? rows.map((row) => moduleRow(row, session)).join('') : '<p>还没有安装采集模块。</p>'}
+  </section>`;
+}
+
+function moduleRow(row, session) {
+  const pausing = row.stopping;
+  const showPause = row.running || pausing || !row.paused;
+  const action = showPause ? 'pause' : 'resume';
+  const label = pausing ? '正在停' : showPause ? '暂停' : '恢复';
+  const status = row.stopping ? '正在停' : row.running ? (row.paused ? '正在运行（自动仍关着）' : '正在运行')
+    : row.paused ? '已暂停' : row.auto ? '自动开着' : '未在运行';
+  const last = row.lastRun?.at
+    ? `上次 ${timestamp.format(row.lastRun.at)}（上海）：${row.lastRun.message || ''}`
+    : '还没有从这里跑过。';
+  return `<article class="module-row">
+    <div><label class="check"><input form="module-bulk" type="checkbox" name="module" value="${e(row.id)}">
+      <span><strong>${e(row.name)}</strong> · ${e(row.version)}<br>
+      <span class="muted">${e(status)} · ${e(describeCron(row.cron))}${row.enabled === false ? ' · 已停用' : ''}</span></span></label>
+      ${row.summary ? `<p class="muted">${e(row.summary)}</p>` : ''}
+      <p class="muted">${e(last)}</p></div>
+    <div class="actions">
+      <form method="post" action="/crawler/modules">${csrf(session)}${hidden('module', row.id)}${hidden('action', 'start')}
+        <button class="primary"${row.running || pausing ? ' disabled' : ''}>开始</button></form>
+      <form method="post" action="/crawler/modules">${csrf(session)}${hidden('module', row.id)}${hidden('action', action)}
+        <button${pausing ? ' disabled' : ''}>${e(label)}</button></form>
+      <form method="post" action="/crawler/modules">${csrf(session)}${hidden('module', row.id)}
+        ${hidden('action', row.auto ? 'auto-off' : 'auto-on')}
+        <button>${row.auto ? '关闭自动' : '打开自动'}</button></form>
+      ${row.capabilities?.includes('settings') ? `<a class="button" href="/crawler/modules/${e(row.id)}">设置</a>` : ''}
+    </div></article>`;
+}
+
+export function moduleSettingsPage({ module, record, session, message = '', saved = false, jsonText = '' }) {
+  const settings = record.settings || {};
+  const fields = Object.entries(module.schema?.properties || {}).map(([key, prop]) => {
+    const bounds = prop.type === 'integer'
+      ? `inputmode="numeric" min="${Number(prop.minimum)}" max="${Number(prop.maximum)}"`
+      : 'maxlength="80"';
+    const help = prop.help ? `<p class="muted">${e(prop.help)}</p>` : '';
+    return `${field(key, prop.title || key, String(settings[key] ?? prop.default ?? ''), bounds)}${help}`;
+  }).join('');
+  const advanced = jsonText || JSON.stringify(settings, null, 2);
+  return frame(`${module.name} · 设置`, session, `
+    <p><a href="/crawler">← 返回工作台</a></p>
+    <section class="panel"><h1>${e(module.name)}</h1>
+      ${module.summary ? `<p>${e(module.summary)}</p>` : ''}
+      <p class="muted">令牌和密钥仍在服务器的环境文件里。这里只保存数字和时间表，不能写命令。</p>
+      ${saved ? '<p class="banner">已保存。</p>' : ''}
+      ${safeNotice(message)}
+      <form method="post" action="/crawler/modules/${e(module.id)}" class="grid">
+        ${csrf(session)}${hidden('action', 'save')}
+        ${fields}
+        ${field('cron', '自动运行时间', record.cron || '0 8 * * *', 'required maxlength="80" spellcheck="false" autocomplete="off"')}
+        <p class="muted">五段时间，按上海时间。0 8 * * * 表示每天早上 8:00。管理站开着才会到点运行。</p>
+        <div class="actions"><button class="primary">保存设置</button></div>
+      </form>
+    </section>
+    <section class="panel"><h2>高级 JSON</h2>
+      <p class="muted">只改这一模块自己的设置。保存前会按模块规定的格式检查，对不上就不保存。</p>
+      <form method="post" action="/crawler/modules/${e(module.id)}" class="grid">
+        ${csrf(session)}${hidden('action', 'json')}${hidden('cron', record.cron || '0 8 * * *')}
+        ${area('json', 'JSON 设置', advanced, 8)}
+        <div class="actions"><button>保存 JSON</button></div>
+      </form>
+    </section>`);
+}
+
+export function moduleMissingPage(session) {
+  return frame('没有这个模块', session, `<p><a href="/crawler">← 返回工作台</a></p><p>没有这个采集模块。</p>`);
 }
 
 function dailyLine(state) {

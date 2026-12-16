@@ -2,44 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FeedError, fetchFeed } from '../apps/admin/feed-fetch.mjs';
-import { githubDailyAllows, runGithubDaily } from '../apps/admin/github-daily.mjs';
+import { githubRequestHeaders } from '../apps/admin/github-headers.mjs';
+import { settingsSchema as githubSettingsSchema } from '../apps/admin/crawler-modules/github.mjs';
+import { githubDailyAllows, runGithubDaily, summarizeDaily } from '../apps/admin/github-daily.mjs';
+import { createScheduleStore } from '../apps/admin/module-schedule.mjs';
 import { atomicWrite } from '../shared/atomic-write.mjs';
 import { readEntries } from '../shared/entries.mjs';
 import {
   assertDistinctDataFiles, assertEntriesExist, crawlerFile, entriesFile, requiresExternalData,
 } from '../shared/paths.mjs';
+import { acquireLock } from '../shared/run-lock.mjs';
 
-export function githubRequestHeaders(token) {
-  const headers = { accept: 'application/vnd.github+json' };
-  const value = String(token || '').trim();
-  if (!value) return headers;
-  if (/^[A-Za-z0-9._-]{8,255}$/.test(value)) {
-    headers.authorization = `Bearer ${value}`;
-    return headers;
-  }
-  console.error('GITHUB_TOKEN 格式不对，已忽略。');
-  return headers;
-}
-
-export function acquireLock(lockPath) {
-  const tryOnce = () => {
-    const fd = fs.openSync(lockPath, 'wx', 0o600);
-    fs.writeFileSync(fd, `${process.pid}\n`);
-    fs.closeSync(fd);
-  };
-  try {
-    tryOnce();
-    return true;
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    let stale = false;
-    try { stale = Date.now() - fs.statSync(lockPath).mtimeMs > 2 * 60 * 60 * 1000; } catch { stale = false; }
-    if (!stale) return false;
-    fs.rmSync(lockPath, { force: true });
-    tryOnce();
-    return true;
-  }
-}
+export { acquireLock, githubRequestHeaders };
 
 function loadState(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) {
@@ -77,8 +51,27 @@ export async function main() {
       if (!githubDailyAllows(url)) throw new FeedError('每日任务只读取 GitHub 官方接口，不下载仓库。');
       return fetchFeed(raw, { allows: githubDailyAllows, headers });
     };
-    const next = await runGithubDaily({ state: loadState(statePath), entries, transport });
+    const store = createScheduleStore(statePath);
+    const saved = await store.ensure([{ manifest: { id: 'github' }, settingsSchema: githubSettingsSchema }]);
+    const settings = saved.github?.settings || {};
+    const next = await runGithubDaily({
+      state: loadState(statePath), entries, transport,
+      pendingTarget: settings.pendingTarget,
+      activityDays: settings.activityDays,
+    });
     saveState(statePath, next);
+    try {
+      await store.update('github', {
+        lastRun: {
+          at: next.daily?.at || Date.now(),
+          ok: !next.daily?.discover?.error,
+          stopped: next.daily?.stopped === true,
+          message: summarizeDaily(next.daily),
+        },
+      }, githubSettingsSchema);
+    } catch (error) {
+      console.error(error?.message || '没能记下这一轮的状态。');
+    }
     const { link, discover } = next.daily;
     console.log(`检查 ${link.checked} 条，新增待审 ${discover.added} 条，待审共 ${discover.pending} 条。${discover.error || discover.message || ''}`);
     return 0;
