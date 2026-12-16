@@ -3,6 +3,7 @@ import { escapeHtml as e } from '../../shared/html.mjs';
 import { entryTitleField, KINDS, kindLabel, VAULTS } from '../../shared/vaults.mjs';
 import { renderDetail } from '../../templates/index.mjs';
 import { ADAPTERS, MAX_SOURCES } from './feed-adapters.mjs';
+import { isBuiltinGithubSource } from './github-repo.mjs';
 import { describeCron } from './module-schedule.mjs';
 import { area, field, kindOptions, page, select } from './html.mjs';
 
@@ -87,8 +88,9 @@ function sourceStatus(state, source, session, filter) {
       batch?.status === 'error' ? '抓取失败' : batch?.status === 'wait' && cooling ? '等待重试' : '未运行', batch?.status === 'error')}
       <p class="muted">${e(message)}${cooling ? ` 可重试：${e(timestamp.format(batch.retryAt))}（上海）` : ''}</p>
     </div>
-    <div class="actions"><a href="/crawler/sources?id=${e(source.id)}">编辑来源</a>
-      ${runButton(session, source.id, batch?.status === 'error' || batch?.status === 'wait' ? '重试' : '抓取', filter, cooling)}
+    <div class="actions">${source.builtin ? '<a href="/crawler/modules/github">到采集模块开始</a>'
+      : `<a href="/crawler/sources?id=${e(source.id)}">编辑来源</a>
+      ${runButton(session, source.id, batch?.status === 'error' || batch?.status === 'wait' ? '重试' : '抓取', filter, cooling)}`}
     </div></div></li>`;
 }
 
@@ -129,11 +131,11 @@ export function crawlerPage({ state, session, search, message, running, items, m
     <section class="panel">
       <div class="top"><div><h2>${sourceStep}. 抓取来源</h2><p class="muted">手动抓取，按来源用原始榜单或数值；没有热度就如实标注。</p></div>
         <div class="actions"><a class="button" href="/crawler/sources">配置来源</a>
-        ${state.sources.length ? runButton(session, 'all', '运行全部来源', filter, running) : ''}</div></div>
+        ${state.sources.some((source) => !isBuiltinGithubSource(source)) ? runButton(session, 'all', '运行全部来源', filter, running) : ''}</div></div>
       ${state.sources.length ? `<details${state.sources.some((source) => state.batches[source.id]?.status === 'error') ? ' open' : ''}>
         <summary>查看各来源状态 / 重试</summary><ul class="source-list">
           ${state.sources.map((source) => sourceStatus(state, source, session, filter)).join('')}
-        </ul></details>` : '<p>还没有来源。点「配置来源」可从示例开始。</p>'}
+        </ul></details>` : '<p>还没有自建来源。勾选 GitHub 后点「开始」即可采集，不必先保存搜索。其他网站可以点「配置来源」。</p>'}
     </section>
     <section class="panel">
       <div class="top"><div><h2>${tableStep}. 全部条目</h2><p class="muted">点「审阅候选」编辑并预览，满意后点「确认收录」。当前显示 ${shown.length} 条。</p></div>
@@ -167,7 +169,7 @@ function moduleBoard(modules, session) {
   const rows = modules.rows || [];
   return `<section class="panel" id="crawler-modules">
     <div class="top"><div><h2>1. 采集模块</h2>
-      <p class="muted">每个已安装的模块一行。勾选后可以一起开始，或一起打开自动运行。暂停会停掉正在跑的这一轮，并关掉自动运行，直到你点恢复。</p>
+      <p class="muted">每个已安装的模块一行。勾选 GitHub 后点「开始」即可采集，不必先保存搜索来源。也可以一起打开自动运行。暂停会停掉正在跑的这一轮，并关掉自动运行，直到你点恢复。</p>
       <p class="muted">打开自动后，只要这个管理站开着，就会按时间表跑。默认每天早上 8:00（上海）。服务器上另挂的定时命令不会跟着暂停。</p>
     </div></div>
     ${safeNotice(modules.error)}
@@ -208,7 +210,9 @@ function moduleRow(row, session) {
     </div></article>`;
 }
 
-export function moduleSettingsPage({ module, record, session, message = '', saved = false, jsonText = '' }) {
+export function moduleSettingsPage({
+  module, record, session, message = '', saved = false, imported = false, jsonText = '', templateText = '',
+}) {
   const settings = record.settings || {};
   const fields = Object.entries(module.schema?.properties || {}).map(([key, prop]) => {
     const bounds = prop.type === 'integer'
@@ -222,8 +226,9 @@ export function moduleSettingsPage({ module, record, session, message = '', save
     <p><a href="/crawler">← 返回工作台</a></p>
     <section class="panel"><h1>${e(module.name)}</h1>
       ${module.summary ? `<p>${e(module.summary)}</p>` : ''}
-      <p class="muted">令牌和密钥仍在服务器的环境文件里。这里只保存数字和时间表，不能写命令。</p>
+      <p class="muted">令牌和密钥仍在服务器的环境文件里。这里只保存搜索词、数字和时间表，不能写命令。没有自建 GitHub 来源时，点开始会用默认搜索词。</p>
       ${saved ? '<p class="banner">已保存。</p>' : ''}
+      ${imported ? '<p class="banner">已导入。勾选 GitHub 后点开始，就会按这个方案采集。</p>' : ''}
       ${safeNotice(message)}
       <form method="post" action="/crawler/modules/${e(module.id)}" class="grid">
         ${csrf(session)}${hidden('action', 'save')}
@@ -240,7 +245,34 @@ export function moduleSettingsPage({ module, record, session, message = '', save
         ${area('json', 'JSON 设置', advanced, 8)}
         <div class="actions"><button>保存 JSON</button></div>
       </form>
-    </section>`);
+    </section>
+    ${module.template ? templatePanel(module, session, templateText) : ''}`);
+}
+
+function templatePanel(module, session, templateText) {
+  return `<section class="panel"><h2>采集方案</h2>
+      <p>可以把当前搜索词、待审条数、最近更新天数和时间表存成一个 JSON 文件，换一台机器时再导入。文件里没有令牌。不导入也能用：勾选 GitHub 后点开始，就会按默认热门搜索采集。</p>
+      <p class="muted">运行时固定排除 fork 和已归档，按星标从高到低，并只留最近有更新的仓库。已保存的 GitHub 来源优先于这份默认搜索。</p>
+      <div class="actions"><a class="button" href="/crawler/modules/${e(module.id)}/template">下载当前方案</a></div>
+      <form method="post" action="/crawler/modules/${e(module.id)}" class="grid">
+        ${csrf(session)}${hidden('action', 'import')}
+        <label>选择方案文件<input type="file" accept="application/json,.json" data-template-file></label>
+        <p class="muted">选中文件后会填进下面的文本框。也可以直接粘贴，再点导入。格式不对就不会改现有设置和候选。</p>
+        ${area('template', '方案 JSON', templateText, 10)}
+        <div class="actions"><button class="primary">导入方案</button></div>
+      </form>
+      <script>
+        const templateFile = document.querySelector('[data-template-file]');
+        const templateBox = document.querySelector('[name=template]');
+        templateFile?.addEventListener('change', () => {
+          const chosen = templateFile.files && templateFile.files[0];
+          if (!chosen || !templateBox) return;
+          const reader = new FileReader();
+          reader.onload = () => { templateBox.value = String(reader.result || ''); };
+          reader.readAsText(chosen);
+        });
+      </script>
+    </section>`;
 }
 
 export function moduleMissingPage(session) {
@@ -309,7 +341,7 @@ export function settingsPage({ state, session, source, message }) {
   return frame('配置来源', session, `<p><a href="/crawler">← 返回工作台</a></p>
     <section class="panel"><div class="top"><h1>${values.id ? '编辑来源' : '配置来源'}</h1>
       ${values.id ? '<a href="/crawler/sources">＋ 添加新来源</a>' : ''}</div>
-      <p>最多配置 ${MAX_SOURCES} 个。只读取支持的公开订阅或列表 API；普通网页不能使用。</p>
+      <p>最多配置 ${MAX_SOURCES} 个。只读取支持的公开订阅或列表 API；普通网页不能使用。GitHub 采集不用先在这里保存来源，勾选后点开始即可。</p>
       ${safeNotice(message)}
       <form method="post" action="/crawler/sources" class="grid" data-crawl-editor>
         ${csrf(session)}${hidden('id', values.id || '')}
@@ -328,10 +360,12 @@ export function settingsPage({ state, session, source, message }) {
     </section>
     <section class="panel"><h2>已配置的来源</h2>${state.sources.length ? `<ul class="source-list">${state.sources.map((item) =>
       `<li><div class="top"><div><strong>${e(item.name)}</strong> · ${e(vaultName(item.vault))}
-        <span class="url">${e(item.url)}</span></div><div class="actions"><a href="/crawler/sources?id=${e(item.id)}">编辑</a>
+        <span class="url">${e(item.url)}</span>${item.builtin ? '<p class="muted">内置搜索。改搜索词请到 GitHub 采集的设置。</p>' : ''}</div><div class="actions">${item.builtin
+        ? `<a href="/crawler/modules/github">改搜索设置</a>`
+        : `<a href="/crawler/sources?id=${e(item.id)}">编辑</a>`}
         <form method="post" action="/crawler/sources" onsubmit="return confirm('删除这个来源及其私有候选和预览？')">
           ${csrf(session)}${hidden('id', item.id)}${hidden('action', 'remove')}<button>删除来源</button></form></div></div></li>`).join('')}</ul>` :
-      '<p class="muted">还没有来源。</p>'}</section>
+      '<p class="muted">还没有自建来源。GitHub 采集勾选后点开始即可。</p>'}</section>
     ${kindScript(`
       const formats = ${js(locales)};
       const adapter = form.elements.adapter;

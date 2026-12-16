@@ -9,7 +9,7 @@ import { isHttpUrl } from '../../shared/html.mjs';
 import { publicUrl } from '../../shared/public-url.mjs';
 import { entryTitleField } from '../../shared/vaults.mjs';
 import { collectSource, configuredFeedHosts, MAX_SOURCES, validateSource } from './feed-adapters.mjs';
-import { candidateId, githubRepoKey, tagSuggestions } from './github-repo.mjs';
+import { candidateId, githubRepoKey, isBuiltinGithubSource, tagSuggestions } from './github-repo.mjs';
 import { keptEnglish } from './github-daily.mjs';
 import { FeedError } from './feed-fetch.mjs';
 import { candidatePage, crawlerPage, settingsPage } from './crawler-html.mjs';
@@ -148,8 +148,17 @@ export function createCrawler({ stateFile, entriesFile, backupDir, transport, al
       }
     }
     if (route === '/crawler/run' && isPost) {
-      const selected = form.id === 'all' ? state.sources : source ? [source] : [];
-      if (!selected.length) return { status: 400, html: await overview(state, session, url.searchParams, '没有选择可抓取的来源。') };
+      if (source && isBuiltinGithubSource(source)) {
+        return { status: 400, html: await overview(state, session, url.searchParams, 'GitHub 内置搜索请在采集模块里勾选后点「开始」。') };
+      }
+      const manual = state.sources.filter((item) => !isBuiltinGithubSource(item));
+      const selected = form.id === 'all' ? manual : source ? [source] : [];
+      if (!selected.length) {
+        const message = state.sources.some(isBuiltinGithubSource)
+          ? 'GitHub 内置搜索请在采集模块里勾选后点「开始」。'
+          : '没有选择可抓取的来源。';
+        return { status: 400, html: await overview(state, session, url.searchParams, message) };
+      }
       await run(state, selected);
       audit('crawler_run', selected.length);
       return { location: `/crawler${url.search}` };

@@ -238,6 +238,79 @@ test('待审已满时不再搜索，搜索失败也不清空待审', async () =>
   assert.equal(failed.daily.link.ok, 1);
 });
 
+test('没有自建来源时用内置热门搜索，未授权时说明要令牌', async () => {
+  const entry = freeze('live', 'https://github.com/acme/live');
+  const urls = [];
+  const state = await runGithubDaily({
+    state: { sources: [], batches: {}, linkChecks: {} },
+    entries: [entry], now,
+    explain: async () => ({ ok: false, reason: 'unconfigured' }),
+    transport: async (raw) => {
+      const url = new URL(raw);
+      urls.push(`${url.pathname}${url.search}`);
+      assert.doesNotMatch(url.pathname, /zipball|tarball|\.git$/);
+      if (url.pathname === '/search/repositories') {
+        return { text: JSON.stringify({ items: [
+          repo('fresh', 'Fresh tool', english, 9, { avatar: 'https://avatars.githubusercontent.com/u/9' }),
+          repo('forked', 'Forked', english, 8, { fork: true }),
+        ] }), url };
+      }
+      return { text: JSON.stringify({ html_url: 'https://github.com/acme/live', archived: false }), url };
+    },
+  });
+  assert.equal(entry.status, 'published');
+  assert.equal(state.linkChecks['github.com/acme/live'].status, 'ok');
+  assert.equal(state.linkChecks['github.com/acme/live'].needsReview, false);
+  assert.equal(state.sources.some((source) => source.id === 'github-builtin' && source.builtin), true);
+  const items = state.batches['github-builtin'].items;
+  assert.equal(items.length, 1);
+  assert.match(items[0].url, /\/fresh$/);
+  assert.equal(items[0].explanation.reason, 'unconfigured');
+  assert.match(items[0].github.avatarUrl, /^https:\/\/avatars\.githubusercontent\.com\//);
+  assert.match(state.daily.discover.message, /内置热门搜索/);
+  assert.doesNotMatch(`${state.daily.discover.message} ${state.daily.discover.error}`, /还没有 GitHub 来源/);
+  const search = urls.find((item) => item.startsWith('/search/repositories'));
+  const query = new URL(`https://api.github.com${search}`).searchParams.get('q');
+  assert.match(query, /stars:>100/);
+  assert.match(query, /fork:false/);
+  assert.match(query, /archived:false/);
+  assert.match(query, /pushed:>=/);
+
+  const denied = await runGithubDaily({
+    state: { sources: [], batches: {} },
+    entries: [], now,
+    explain: async () => { throw new Error('不应调用'); },
+    transport: async (raw) => {
+      if (new URL(raw).pathname === '/search/repositories') throw new FeedError('上游未授权或禁止访问（HTTP 401）。');
+      throw new Error('不应请求别的地址');
+    },
+  });
+  assert.equal(denied.daily.discover.added, 0);
+  assert.match(denied.daily.discover.error, /GITHUB_TOKEN/);
+  assert.doesNotMatch(denied.daily.discover.error, /还没有 GitHub 来源/);
+});
+
+test('已有自建 GitHub 来源时不改用内置搜索', async () => {
+  const urls = [];
+  const state = await runGithubDaily({
+    state: {
+      sources: [
+        { id: 'github-builtin', adapter: 'github', builtin: true, name: '内置', url: ADAPTERS.github.example, vault: 'tools', kind: 'tool', popularity: 'stars' },
+        { id: 'gh', adapter: 'github', name: '效率', url: ADAPTERS.github.example, vault: 'tools', kind: 'tool', popularity: 'stars' },
+      ],
+    },
+    entries: [], now, explain: async () => ({ ok: false, reason: 'unconfigured' }),
+    transport: async (raw) => {
+      urls.push(String(raw));
+      return { text: JSON.stringify({ items: [repo('custom', 'Custom', english, 5)] }), url: new URL(raw) };
+    },
+  });
+  assert.equal(urls.length, 1);
+  assert.match(decodeURIComponent(urls[0]), /topic:productivity/);
+  assert.equal(state.batches.gh.items.length, 1);
+  assert.equal(state.batches['github-builtin'], undefined);
+});
+
 test('审阅页同时给出中文说明和英文原文，外链只是网址', () => {
   const html = candidatePage({
     candidate: {

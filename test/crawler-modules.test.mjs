@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { ADAPTERS } from '../apps/admin/feed-adapters.mjs';
+import { exportTemplate, importTemplate } from '../apps/admin/crawler-modules/github.mjs';
 import { createModuleHost } from '../apps/admin/module-host.mjs';
 import { discoverModules } from '../apps/admin/module-registry.mjs';
 import {
@@ -20,7 +21,8 @@ test('模块目录只发现带清单的文件，Gitee 还没装进项目', async
   const installed = await discoverModules();
   assert.deepEqual(installed.map((mod) => mod.manifest.id), ['github']);
   assert.equal(installed[0].manifest.name, 'GitHub 采集');
-  assert.equal(installed[0].manifest.version, '1.0.0');
+  assert.equal(installed[0].manifest.version, '1.1.0');
+  assert.match(installed[0].manifest.summary, /点开始即可/);
   assert.deepEqual(installed[0].manifest.capabilities, ['start', 'pause', 'schedule', 'settings']);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nlg-modules-'));
   fs.writeFileSync(path.join(dir, 'gitee.mjs'), `export const manifest = {
@@ -64,7 +66,7 @@ test('时间表和模块设置写在爬虫目录旁，不收密钥', async () =>
   assert.equal(again.modules.github.enabled, true);
   assert.equal(again.modules.github.auto, true);
   assert.equal(again.modules.github.cron, '15 9 * * *');
-  assert.deepEqual(again.modules.github.settings, { pendingTarget: 4, activityDays: 30 });
+  assert.deepEqual(again.modules.github.settings, { query: 'stars:>100', pendingTarget: 4, activityDays: 30 });
 });
 
 test('到点只跑已打开自动、且没暂停的模块', async () => {
@@ -164,6 +166,11 @@ test('开始接口要登录和 CSRF，设置会留下来，暂停会停掉这一
   const savedPage = await (await get('/crawler/modules/github?saved=1')).text();
   assert.match(savedPage, /已保存/);
   assert.match(savedPage, /待审大约几条/);
+  assert.match(savedPage, /默认搜索词/);
+  assert.match(savedPage, /下载当前方案/);
+  assert.match(savedPage, /导入方案/);
+  assert.match(savedPage, /data-template-file/);
+  assert.match(savedPage, /stars:(?:>|&gt;)100/);
   const badCron = await submit('/crawler/modules/github', {
     csrf, action: 'save', pendingTarget: '1', activityDays: '30', cron: '0 8 * * *; rm -rf /',
   });
@@ -177,7 +184,7 @@ test('开始接口要登录和 CSRF，设置会留下来，暂停会停掉这一
   const scheduleFile = path.join(dir, 'crawler-modules.json');
   const before = JSON.parse(fs.readFileSync(scheduleFile, 'utf8')).modules.github;
   assert.equal(before.cron, cron);
-  assert.deepEqual(before.settings, { pendingTarget: 1, activityDays: 30 });
+  assert.deepEqual(before.settings, { query: 'stars:>100', pendingTarget: 1, activityDays: 30 });
   assert.equal(fs.readFileSync(scheduleFile, 'utf8').includes(token), false);
 
   assert.equal((await submit('/crawler/modules', { csrf, action: 'enable-auto', module: 'github' })).status, 303);
@@ -300,6 +307,131 @@ test('命令行沿用已保存的条数，但不取消暂停', () => {
   assert.equal(saved.resumeAuto, true);
   assert.equal(saved.settings.pendingTarget, 1);
   assert.match(saved.lastRun.message, /待审已有约 1 条/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('采集方案可导出导入，坏文件不改现有数据', async () => {
+  const saved = exportTemplate({
+    cron: '0 8 * * *', auto: false,
+    settings: { query: 'stars:>100', pendingTarget: 10, activityDays: 180, token },
+  });
+  assert.equal(JSON.stringify(saved).includes(token), false);
+  assert.equal(saved.format, 'nlg-crawler-template');
+  assert.equal(saved.module, 'github');
+  assert.deepEqual(saved.filters, { fork: false, archived: false, sort: 'stars', recentlyPushed: true });
+  assert.deepEqual(importTemplate(JSON.stringify(saved)), {
+    settings: { query: 'stars:>100', pendingTarget: 10, activityDays: 180 },
+    cron: '0 8 * * *',
+    auto: false,
+    resumeAuto: false,
+  });
+  assert.throws(() => importTemplate('{'), /JSON/);
+  assert.throws(() => importTemplate(JSON.stringify({ ...saved, module: 'gitee' })), /不是 GitHub/);
+  assert.throws(() => importTemplate(JSON.stringify({ ...saved, shell: 'rm' })), /不能识别/);
+  assert.throws(() => importTemplate(JSON.stringify({
+    ...saved, filters: { ...saved.filters, fork: true },
+  })), /过滤条件/);
+  assert.throws(() => importTemplate(JSON.stringify({
+    ...saved, settings: { query: 'stars:>100', pendingTarget: 99, activityDays: 30 },
+  })), /待审大约几条/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nlg-template-'));
+  const entriesFile = path.join(dir, 'entries.json');
+  const crawlerFile = path.join(dir, 'crawler.json');
+  const original = {
+    sources: [],
+    batches: { keep: { items: [{ id: 'keep', title: '留着', url: 'https://example.com/keep' }] } },
+    limits: {},
+    linkChecks: {},
+  };
+  fs.writeFileSync(entriesFile, `${JSON.stringify([{
+    id: 'live', slug: 'live', vault: 'tools', status: 'published', kind: 'tool',
+    name_zh: '已收录', summary_zh: '已经在库里。', tags: ['工具', '示例'],
+    source: { url: 'https://github.com/acme/live' },
+  }])}\n`);
+  fs.writeFileSync(crawlerFile, `${JSON.stringify(original)}\n`);
+  const calls = [];
+  const admin = createAdminServer({
+    password: 'offline-test-password', secret: 'offline-only-secret-long',
+    entriesFile, crawlerFile, auditFile: path.join(dir, 'audit.log'),
+    crawlerBackupDir: path.join(dir, 'backups'),
+    moduleTransport: async (raw) => {
+      calls.push(String(raw));
+      const url = new URL(raw);
+      if (url.pathname === '/search/repositories') {
+        return { text: JSON.stringify({ items: [repo('one', 30), repo('two', 20), repo('three', 10)] }), url };
+      }
+      return { text: JSON.stringify({ html_url: 'https://github.com/acme/live', archived: false }), url };
+    },
+  });
+  await new Promise((resolve) => admin.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${admin.address().port}`;
+  const anonymous = await fetch(`${base}/crawler/modules/github/template`, { redirect: 'manual' });
+  assert.equal(anonymous.headers.get('location'), '/login');
+  const auth = await fetch(`${base}/login`, {
+    method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'offline-test-password' }),
+  });
+  const cookie = auth.headers.get('set-cookie').split(';')[0];
+  const get = (url) => fetch(`${base}${url}`, { redirect: 'manual', headers: { cookie } });
+  const submit = (url, fields) => fetch(`${base}${url}`, {
+    method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams(fields),
+  });
+  const page = await (await get('/crawler')).text();
+  assert.match(page, /勾选 GitHub 后点「开始」即可/);
+  assert.match(page, /还没有自建来源/);
+  const csrf = /name="csrf" value="([^"]+)"/.exec(page)[1];
+  const downloaded = await get('/crawler/modules/github/template');
+  assert.match(downloaded.headers.get('content-disposition') || '', /github-crawler-template\.json/);
+  const file = await downloaded.json();
+  assert.equal(file.module, 'github');
+  assert.equal(file.settings.query, 'stars:>100');
+  assert.equal(JSON.stringify(file).includes('token'), false);
+  const beforeCrawl = fs.readFileSync(crawlerFile, 'utf8');
+  const scheduleFile = path.join(dir, 'crawler-modules.json');
+  const beforeModules = fs.readFileSync(scheduleFile, 'utf8');
+  const bad = await submit('/crawler/modules/github', {
+    csrf, action: 'import', template: JSON.stringify({ ...file, filters: { fork: true } }),
+  });
+  assert.equal(bad.status, 400);
+  assert.match(await bad.text(), /方案没有导入，当前设置未改/);
+  assert.equal(fs.readFileSync(crawlerFile, 'utf8'), beforeCrawl);
+  assert.equal(fs.readFileSync(scheduleFile, 'utf8'), beforeModules);
+  const next = {
+    ...file,
+    cron: '0 7 * * *',
+    auto: false,
+    settings: { query: 'topic:cli', pendingTarget: 2, activityDays: 30 },
+  };
+  assert.equal((await submit('/crawler/modules/github', {
+    csrf, action: 'import', template: JSON.stringify(next),
+  })).status, 303);
+  assert.equal(fs.readFileSync(crawlerFile, 'utf8'), beforeCrawl);
+  const imported = JSON.parse(fs.readFileSync(scheduleFile, 'utf8')).modules.github;
+  assert.equal(imported.cron, '0 7 * * *');
+  assert.deepEqual(imported.settings, { query: 'topic:cli', pendingTarget: 2, activityDays: 30 });
+  const importedPage = await (await get('/crawler/modules/github?imported=1')).text();
+  assert.match(importedPage, /已导入/);
+  assert.match(importedPage, /topic:cli/);
+  assert.equal((await submit('/crawler/modules', { csrf, action: 'start', module: 'github' })).status, 303);
+  await until(() => {
+    const state = JSON.parse(fs.readFileSync(crawlerFile, 'utf8'));
+    return state.batches?.['github-builtin']?.items?.length === 2;
+  });
+  const state = JSON.parse(fs.readFileSync(crawlerFile, 'utf8'));
+  assert.equal(state.batches.keep.items[0].title, '留着');
+  assert.equal(state.linkChecks['github.com/acme/live'].status, 'ok');
+  const entry = JSON.parse(fs.readFileSync(entriesFile, 'utf8'))[0];
+  assert.equal(entry.status, 'published');
+  assert.equal(entry.source.url, 'https://github.com/acme/live');
+  const short = pushedSince(new Date(), 30);
+  const decoded = calls.map((url) => decodeURIComponent(url.replaceAll('+', ' ')));
+  assert.equal(decoded.some((url) => url.includes('topic:cli') && url.includes('fork:false') && url.includes(`pushed:>=${short}`)), true);
+  assert.equal(calls.some((url) => /zipball|tarball/.test(url)), false);
+  const done = JSON.parse(fs.readFileSync(scheduleFile, 'utf8')).modules.github;
+  assert.match(done.lastRun.message, /内置热门搜索/);
+  assert.doesNotMatch(done.lastRun.message, /还没有 GitHub 来源/);
+  assert.equal(done.settings.query, 'topic:cli');
+  await new Promise((resolve) => admin.close(resolve));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -231,6 +231,8 @@ export function createModuleHost({
   }
 
   async function handle({ url, method, session, form, audit }) {
+    const templateMatch = /^\/crawler\/modules\/([a-z][a-z0-9-]{0,40})\/template$/.exec(url.pathname);
+    if (templateMatch) return downloadTemplate(templateMatch[1], { method, session });
     const match = /^\/crawler\/modules\/([a-z][a-z0-9-]{0,40})$/.exec(url.pathname);
     if (match) return settings(match[1], { url, method, session, form, audit });
     if (url.pathname !== '/crawler/modules') return { status: 404, html: moduleMissingPage(session) };
@@ -259,13 +261,27 @@ export function createModuleHost({
     const record = saved[id];
     const view = {
       id, name: mod.manifest.name, summary: mod.manifest.summary || '', schema: mod.settingsSchema,
+      template: typeof mod.exportTemplate === 'function' && typeof mod.importTemplate === 'function',
     };
     if (method === 'GET') {
-      return { html: moduleSettingsPage({ module: view, record, session, saved: url.searchParams.get('saved') === '1' }) };
+      return {
+        html: moduleSettingsPage({
+          module: view, record, session,
+          saved: url.searchParams.get('saved') === '1',
+          imported: url.searchParams.get('imported') === '1',
+        }),
+      };
     }
     if (method !== 'POST') return { status: 405, html: moduleMissingPage(session) };
     const action = Array.isArray(form?.action) ? '' : String(form?.action || '');
     try {
+      if (action === 'import') {
+        if (typeof mod.importTemplate !== 'function') throw new Error('这个模块不能导入方案。');
+        const patch = mod.importTemplate(String(form?.template || ''));
+        await store.update(id, patch, mod.settingsSchema);
+        audit('crawler_module_template_import', id);
+        return { location: `/crawler/modules/${id}?imported=1` };
+      }
       if (action !== 'save' && action !== 'json') throw new Error('没有这个操作。');
       const cron = parseCron(form?.cron || record.cron);
       const settings = action === 'json'
@@ -276,16 +292,27 @@ export function createModuleHost({
       return { location: `/crawler/modules/${id}?saved=1` };
     } catch (error) {
       const message = error instanceof Error ? error.message : '没有保存。';
+      const shown = action === 'import' ? `方案没有导入，当前设置未改。${message}` : message;
       return {
         status: 400,
         html: moduleSettingsPage({
           module: view,
           record: { ...record, cron: String(form?.cron || record.cron || '').slice(0, 80) },
-          session, message,
+          session, message: shown,
           jsonText: action === 'json' ? String(form?.json || '').slice(0, 4000) : '',
+          templateText: action === 'import' ? String(form?.template || '').slice(0, 8000) : '',
         }),
       };
     }
+  }
+
+  async function downloadTemplate(id, { method, session }) {
+    if (method !== 'GET') return { status: 405, html: moduleMissingPage(session) };
+    const mod = await moduleById(id);
+    if (typeof mod?.exportTemplate !== 'function') return { status: 404, html: moduleMissingPage(session) };
+    const saved = await store.ensure([mod]);
+    const body = `${JSON.stringify(mod.exportTemplate(saved[id]), null, 2)}\n`;
+    return { download: { filename: `${id}-crawler-template.json`, body } };
   }
 
   return { list, start, pause, resume, setAuto, tick, handle, startScheduler, stop: stopScheduler, store };

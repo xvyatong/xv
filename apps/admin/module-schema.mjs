@@ -33,7 +33,9 @@ export function validateSettings(schema, value, mode = 'json') {
 
 export function settingsFromForm(schema, form) {
   const raw = {};
-  for (const key of Object.keys(schema?.properties || {})) raw[key] = form?.[key];
+  for (const key of Object.keys(schema?.properties || {})) {
+    if (form && Object.hasOwn(form, key)) raw[key] = form[key];
+  }
   return validateSettings(schema, raw, 'form');
 }
 

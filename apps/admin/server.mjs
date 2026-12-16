@@ -80,12 +80,13 @@ export function createAdminServer(opts = {}) {
           sendHtml(res, 403, page({ title: '拒绝', session, body: '<p>会话已失效，请重新登录。</p>' }));
           return;
         }
-        if (url.pathname === '/crawler/modules' || /^\/crawler\/modules\/[a-z][a-z0-9-]{0,40}$/.test(url.pathname)) {
+        if (url.pathname === '/crawler/modules' || /^\/crawler\/modules\/[a-z][a-z0-9-]{0,40}(?:\/template)?$/.test(url.pathname)) {
           const result = await moduleHost.handle({
             url, method: req.method, session, form,
             audit: (event, detail = '') => audit(auditPath, event, `${clientIp(req)} ${detail}`),
           });
-          if (result.location) redirect(res, result.location);
+          if (result.download) sendDownload(res, result.download);
+          else if (result.location) redirect(res, result.location);
           else sendHtml(res, result.status || 200, result.html);
           return;
         }
@@ -375,6 +376,17 @@ function readForm(req) {
     });
     req.on('error', reject);
   });
+}
+
+function sendDownload(res, file) {
+  const filename = /^[a-z0-9.-]{1,80}$/.test(file?.filename || '') ? file.filename : 'template.json';
+  res.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-disposition': `attachment; filename="${filename}"`,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(file.body || '');
 }
 
 function sendHtml(res, status, html) {
