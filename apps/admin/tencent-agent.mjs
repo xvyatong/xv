@@ -2,8 +2,9 @@ import https from 'node:https';
 import { lookup } from 'node:dns/promises';
 import { isPublicAddress } from './feed-fetch.mjs';
 
-const DEFAULT_BASE = 'https://api.hunyuan.cloud.tencent.com/v1';
-const HOST = /^(?:api\.hunyuan\.cloud\.tencent\.com|[\w.-]+\.tencentcloudapi\.com|[\w.-]+\.tencentcloud\.com)$/;
+const DEFAULT_BASE = 'https://tokenhub.tencentmaas.com/v1';
+const DEFAULT_MODEL = 'hy4-flash';
+const HOST = /^tokenhub\.tencentmaas\.com$/;
 const KEY = /^[A-Za-z0-9._-]{8,256}$/;
 const MODEL = /^[\w.-]{1,64}$/;
 
@@ -132,7 +133,7 @@ export async function explainWithTencent(input, { env = process.env, post = defa
   const key = String(env.TENCENT_AGENT_API_KEY || '').trim();
   if (!key) return { ok: false, reason: 'unconfigured' };
   if (!KEY.test(key)) return { ok: false, reason: 'bad-key' };
-  const model = MODEL.test(String(env.TENCENT_AGENT_MODEL || '')) ? env.TENCENT_AGENT_MODEL : 'hunyuan-turbos-latest';
+  const model = MODEL.test(String(env.TENCENT_AGENT_MODEL || '')) ? env.TENCENT_AGENT_MODEL : DEFAULT_MODEL;
   let endpoint;
   try { endpoint = agentChatUrl(env.TENCENT_AGENT_BASE_URL); } catch {
     return { ok: false, reason: 'bad-endpoint' };

@@ -181,12 +181,12 @@ node --env-file=/etc/xv/admin.env scripts/crawler-daily.mjs
 | 变量 | 作用 |
 |---|---|
 | `GITHUB_TOKEN` | 可选。GitHub 公开仓库的只读令牌，只发给 `api.github.com`。不要授予写入、删除或管理权限。 |
-| `TENCENT_AGENT_API_KEY` | 可选。腾讯云对话接口的密钥。没有它就跳过中文说明。写在 `/etc/xv/admin.env`，改完重启后台。不要打印。 |
-| `TENCENT_AGENT_BASE_URL` | 可选。默认 `https://api.hunyuan.cloud.tencent.com/v1`。只接受腾讯云的 https 主机。 |
-| `TENCENT_AGENT_MODEL` | 可选。默认 `hunyuan-turbos-latest`。 |
-
-后台不读取 `AGENT_ID` 或 `TENCENT_AGENT_API_ID`。翻译只用上面这一把密钥。
+| `TENCENT_AGENT_API_KEY` | 可选。TokenHub 控制台的 API Key，请求头用 `Authorization: Bearer`。没有它就跳过中文说明。写在 `/etc/xv/admin.env`，改完重启后台。不要打印。 |
+| `TENCENT_AGENT_BASE_URL` | 可选。默认 `https://tokenhub.tencentmaas.com/v1`。只接受这个主机。 |
+| `TENCENT_AGENT_MODEL` | 可选。默认 `hy4-flash`。也可以设 `hy4`。 |
 | `NLG_ENTRIES_PATH` / `NLG_CRAWLER_PATH` | 生产必须是仓库外的绝对路径。每日任务读内容、只写爬虫私有文件。 |
+
+后台不读取 `AGENT_ID` 或 `TENCENT_AGENT_API_ID`。翻译只用 TokenHub 的 API Key，不把 `ak-` 应用密钥当成这把密钥。
 
 下面两段是给服务器管理员看的示例，仓库不会把它安装到机器上。
 
