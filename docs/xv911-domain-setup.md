@@ -1,12 +1,12 @@
 # 新生活指南：访客站和管理站的双域名配置
 
-这是当前偏好的双域名（模式 B）配置。未来负责部署的 AI 必须先按 [AI 部署手册](./ai-deploy-domain-playbook.md#1-必须先问用户并记录选择) 确认模式和确切主机名，再改 DNS、Nginx 或环境变量。
+这是当前偏好的双域名（模式 B）配置：访客 `www.xinshenghuozhinan.com`，后台 `xv911.cn`。偏好不能代替这一次的回答。部署或更新前先做 [每次重新部署前必问](./ai-deploy-domain-playbook.md#每次重新部署前必问)（域名、后台口令、首页临时入口），再改 DNS、Nginx 或环境变量。登录和改口令见 [项目手册](./ai-project-handbook.md#7-后台怎么登录--怎么改密码)。
 
 访客和站主用不同域名。可以用同一台服务器、由 Nginx 按域名分流，也可以让两个域名各指向自己的服务器。
 
 | 访问地址 | 用途 | 服务器里由谁接收 |
 |---|---|---|
-| `https://www.新生活指南.com/` | 访客站的唯一主地址 | Astro 构建产物，由访客服务器上 `127.0.0.1:4321` 的 Astro Node 进程提供页面和点赞接口 |
+| `https://www.xinshenghuozhinan.com/` | 访客站的唯一主地址 | Astro 构建产物，由访客服务器上 `127.0.0.1:4321` 的 Astro Node 进程提供页面和点赞接口 |
 | `https://xv911.cn/crawler` | 站主专用的爬虫工作台 | 管理服务器上 `127.0.0.1:8787` 的 `apps/admin/server.mjs`；必须登录 |
 
 `xv911.cn` 整个域名只给后台，不跳转到访客站；不必另设 `admin.xv911.cn`。如将来确实需要该别名，可在配置证书后跳转到管理主域名 `xv911.cn`，不要把它变成第二个登录入口。
@@ -21,11 +21,11 @@
 
 ## 2. 添加 DNS 记录
 
-在两个域名各自的 DNS 控制台里填记录。中文域名有对应的 ASCII 写法（Punycode）：`新生活指南.com` 是 `xn--6krx87am3bywltik.com`，带 `www` 就是 `www.xn--6krx87am3bywltik.com`。遇到只接受 ASCII 的 DNS、证书或 Nginx 配置，使用这个写法；浏览器里仍可输入中文网址。
+在两个域名各自的 DNS 控制台里填记录。访客域是拼音 `xinshenghuozhinan.com`，主机名 `www.xinshenghuozhinan.com` 本身就是 ASCII。中文域名 `新生活指南.com`（Punycode `xn--6krx87am3bywltik.com`）不是现网访客站。不要给它配 DNS、证书或 Nginx，除非用户在「每次重新部署前必问」里明确改选。
 
 | 在哪个域名下 | 主机记录 | 记录类型和记录值 |
 |---|---|---|
-| `新生活指南.com` | `www` | `A` 填访客服务器公网 IPv4，或 `CNAME` 填访客托管平台指定的域名 |
+| `xinshenghuozhinan.com` | `www` | `A` 填访客服务器公网 IPv4，或 `CNAME` 填访客托管平台指定的域名 |
 | `xv911.cn` | `@`（裸域） | `A` 填管理服务器公网 IPv4 |
 
 同机时两条 `A` 可以填同一个 IP。只有服务器的公网 IPv6、Nginx 和防火墙都已配置好时，才另加 `AAAA`。`CNAME` 只填域名，不填 `https://`、端口或 `/crawler`，同一名字不要同时设 `CNAME` 和 `A`/`AAAA`。裸域一般用 `A`/`AAAA`；若托管平台明确支持裸域 `ALIAS` 或 CNAME 扁平化，可按该平台指示配置。不要把访客入口的 `CNAME` 指到管理域名。
@@ -34,7 +34,7 @@
 
 服务器用项目要求的 Node.js 版本（`>=22.23.4`），在项目目录运行 `npm ci`。建议用两个独立的 `systemd` 服务和系统用户运行，开机自启。两个应用端口只监听本机，由 Nginx 对外接收 HTTP/HTTPS，不要在云防火墙开放 `4321` 或 `8787`。
 
-**管理站**：在服务器本地准备 `/etc/xv/admin.env`，限制为管理进程和运维可读。必填 `ADMIN_PASSWORD`（代码最低 8 位，实际用长随机口令）和 `ADMIN_SESSION_SECRET`（最低 16 位，实际用独立长随机串）；不要用示例值或提交 Git。再配置：
+**管理站**：在服务器本地准备 `/etc/xv/admin.env`，限制为管理进程和运维可读。必填 `ADMIN_PASSWORD`（至少 8 位，实际用长随机口令）和 `ADMIN_SESSION_SECRET`（至少 16 位，且和口令不同）。不要用示例值，不要提交 Git，不要把口令打印到聊天或日志。这不是腾讯云控制台密码。新建或修改后必须重启管理进程，只改文件不会换成新口令。再配置：
 
 ```dotenv
 NODE_ENV=production
@@ -49,7 +49,7 @@ NLG_BACKUPS_PATH=/var/lib/xv/admin/backups
 
 使用正式 HTTPS 时开启 `ADMIN_COOKIE_SECURE=1`。在项目工作目录用 `node --env-file=/etc/xv/admin.env apps/admin/server.mjs` 启动。内置来源不需要令牌；如需读取自有或获许可的通用订阅，再通过 `NLG_CRAWLER_ALLOWED_HOSTS` 配置精确主机名。
 
-**访客站**：上线前把 `astro.config.mjs` 的 `site`（目前是 `https://xvyatong.github.io`）改为 `https://www.新生活指南.com`，或等价的 `https://www.xn--6krx87am3bywltik.com`。下面以关闭临时管理链接为默认：
+**访客站**：上线前把 `astro.config.mjs` 的 `site`（目前是 `https://xvyatong.github.io`）改为 `https://www.xinshenghuozhinan.com`。首页临时入口以这次的回答为准。下面是回答「不要」时的构建：
 
 ```bash
 NLG_ENTRIES_PATH=/var/lib/xv/content/entries.json \
@@ -61,20 +61,20 @@ HOST=127.0.0.1 PORT=4321 \
   node dist/server/entry.mjs
 ```
 
-页面是预先生成的，但本仓有动态 `/api/likes/`，所以这里用 Astro 的 Node 产物提供页面和点赞。不要只把 `dist/client/` 当完整站点发布，否则点赞没有后端。无需另起点赞进程。
+页面是预先生成的，但本仓有动态 `/api/likes/`，所以这里用 Astro 的 Node 产物提供页面和点赞。不要只把 `dist/client/` 当完整站点发布，否则点赞没有后端。无需另起点赞进程。用 Node 提供页面时，仍要带上整份 `dist/client/`，包括 `_astro/`。只更新 HTML、漏掉 `_astro/` 里的 CSS，首页会样式 404。这是近期现网出过的故障。
 
 首次部署把已有 `data/entries.json` 初始化到内容路径，**之后升级不要用仓库样本覆盖这份文件**。同机时，管理进程写这份 JSON，访客构建和访客进程只读；若用组权限，让共享目录继承只读组（目录设 setgid），确保管理进程原子替换文件后访客仍能读。分开部署时，同样的文件路径不代表数据自动共享：要么从管理服务器经私有通道同步一份已收录内容的 JSON 到访客服务器，再重新构建；要么让两边通过受限存储读取同一份内容。不要把候选、日志、备份或管理环境文件同步到访客站或放进 Web 根目录。点赞文件由访客进程单独写。
 
 ## 4. 在 Nginx 配置两个域名和 HTTPS
 
-给 `xv911.cn` 和 `www.xn--6krx87am3bywltik.com` 各配受信任的证书，并设置自动续期。同机也可以用一张同时覆盖两者的证书；分开部署时建议分别签发。仅有 `*.xv911.cn` 的证书**不**包含后台裸域 `xv911.cn`。签发时按接入商要求选择验证方式；需要验证但还不能对外开 HTTP 时，可了解 DNS 验证，签证书本身不等于允许上线。
+给 `xv911.cn` 和 `www.xinshenghuozhinan.com` 各配受信任的证书，并设置自动续期。同机也可以用一张同时覆盖两者的证书；分开部署时建议分别签发。仅有 `*.xv911.cn` 的证书**不**包含后台裸域 `xv911.cn`。签发时按接入商要求选择验证方式；需要验证但还不能对外开 HTTP 时，可了解 DNS 验证，签证书本身不等于允许上线。
 
 Nginx 按下表配 `server` 块；同机建两个站点，分机则各配各的：
 
 | `listen` / `server_name` | 处理方式 |
 |---|---|
 | `80`，各自的明确域名 | 验证证书需要的路由按签发方式保留；其余请求转到**同一域名**的 HTTPS 地址 |
-| `443 ssl`，`www.xn--6krx87am3bywltik.com` | 在 `location /` 使用 `proxy_pass http://127.0.0.1:4321;` |
+| `443 ssl`，`www.xinshenghuozhinan.com` | 在 `location /` 使用 `proxy_pass http://127.0.0.1:4321;` |
 | `443 ssl`，`xv911.cn` | 在 `location /` 使用 `proxy_pass http://127.0.0.1:8787;`，保留 `/crawler`、`/login` 等原路径 |
 
 两个反代的 `location` 都设 `proxy_set_header Host $host;` 和 `proxy_set_header X-Forwarded-Proto $scheme;`。不要把管理站设成默认站点；未配置的域名不应进入管理进程。**不要在访客域名下把 `/admin` 或 `/crawler` 转给管理站。** 管理域名使用应用登录；条件允许时，可再用 VPN 或来源 IP 白名单限制谁能访问。修改后先用 `nginx -t` 检查，再按服务器的方式重载 Nginx。如果添加了 `AAAA`，也要启用对应的 IPv6 监听并验证 HTTPS。
@@ -83,6 +83,6 @@ Nginx 按下表配 `server` 块；同机建两个站点，分机则各配各的�
 
 ## 5. 验收和日常更新
 
-1. 查 `www.新生活指南.com` 和 `xv911.cn` 是否解析到预期地址。打开访客首页以及 `https://xv911.cn/crawler`，确认 HTTPS 正常、后台先出现登录页，且 `xv911.cn` 不跳到访客站。访客域名上的 `/crawler` 应返回 404；访客页面和 `/api/likes/` 正常。
-2. 日常从收藏夹直接打开管理域名。**正式访客站不建议挂管理链接**。若确需临时入口，构建访客站时设 `PUBLIC_NLG_ADMIN_DEBUG=1` 和 `PUBLIC_NLG_ADMIN_URL=https://xv911.cn/crawler`。链接只在首页六仓下方、公共页脚上方出现，不绕过登录。调试完设回 `0` 并重新构建、发布即可移除。
+1. 查 `www.xinshenghuozhinan.com` 和 `xv911.cn` 是否解析到预期地址。打开访客首页以及 `https://xv911.cn/crawler`，确认 HTTPS 正常、首页样式在（`_astro/` 的 CSS 不是 404）、后台先出现登录页，且 `xv911.cn` 不跳到访客站。访客域名上的 `/crawler` 应返回 404；访客页面和 `/api/likes/` 正常。
+2. 日常从收藏夹打开 `https://xv911.cn/login`，或打开 `/crawler` 让它转到登录页。每次重新部署都要先问首页要不要临时入口。回答「要」时，构建访客站设 `PUBLIC_NLG_ADMIN_DEBUG=1` 和 `PUBLIC_NLG_ADMIN_URL=https://<这次的后台主机>/crawler`（当前偏好是 `https://xv911.cn/crawler`）。链接只在首页六仓下方、公共页脚上方出现，不绕过登录。回答「不要」则 `PUBLIC_NLG_ADMIN_DEBUG=0`，重新构建并发布整份 `dist/client/`（含 `_astro/`）后链接消失。只重启进程不会改掉已经构建进页面的链接。
 3. 管理后台点「确认收录」立即向管理站的内容 JSON 写入 `published`；候选和驳回项不上访客站。同机用共享文件、分机先同步；确保访客构建的 `NLG_ENTRIES_PATH` 指向最新内容，重新构建并发布后才会显示。收录不会自动部署，也不需要导出或另开内容 PR。
