@@ -63,8 +63,10 @@ test('英文判断、搜索条件和链接标记', () => {
 });
 
 test('腾讯云只接受允许的地址，并保留英文改写', async () => {
-  assert.equal(agentChatUrl('').hostname, 'api.hunyuan.cloud.tencent.com');
-  assert.throws(() => agentChatUrl('http://api.hunyuan.cloud.tencent.com/v1'), /允许范围/);
+  assert.equal(agentChatUrl('').hostname, 'tokenhub.tencentmaas.com');
+  assert.equal(agentChatUrl('').pathname, '/v1/chat/completions');
+  assert.throws(() => agentChatUrl('http://tokenhub.tencentmaas.com/v1'), /允许范围/);
+  assert.throws(() => agentChatUrl('https://api.hunyuan.cloud.tencent.com/v1'), /允许范围/);
   assert.throws(() => agentChatUrl('https://evil.example.net/v1'), /允许范围/);
   const parsed = parseExplanation({
     choices: [{ message: { content: '```json\n{"summary_zh":"用来计时，适合短时专注。","source_zh":"来自 acme/english。","can_zh":"给短时工作计时。","how_zh":"打开后设十分钟。","download_zh":""}\n```' } }],
