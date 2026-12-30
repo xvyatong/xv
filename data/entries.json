@@ -51,5 +51,41 @@
     "links_to": [],
     "updated": "2026-12-15",
     "published_at": "2026-12-15"
+  },
+  {
+    "id": "firework-simulator",
+    "slug": "firework-simulator",
+    "vault": "entertainment",
+    "status": "published",
+    "kind": "game",
+    "name_zh": "烟花模拟器",
+    "title_zh": "",
+    "name_en": "Firework Simulator",
+    "summary_zh": "免费网页小游戏。打开就能在夜空里放烟花，点屏幕发射，不用下载。",
+    "tags": [
+      "烟花",
+      "网页游戏",
+      "免费",
+      "休闲"
+    ],
+    "tag_source": "manual",
+    "body_md": "![烟花模拟器画面](https://nianbroken.github.io/Firework_Simulator/Image_Preview.png)\n\n免费网页小游戏。打开就是一片夜空，可以自己放烟花看效果。电脑和手机浏览器都能玩，不用安装，也不用注册。\n\n## 怎么玩\n\n1. 点下面的游玩链接，打开烟花模拟器  \n2. 点屏幕任意位置，就会放出一朵烟花  \n3. 想一直看，打开右上角设置，勾选「自动放烟花」  \n4. 声音、暂停、烟花样式，都在页面上的按钮和设置里  \n\n## 打开游玩\n\n本站只放链接，不存游戏文件：\n\n- [打开烟花模拟器](https://nianbroken.github.io/Firework_Simulator/)\n- [源码与说明](https://github.com/NianBroken/Firework_Simulator)\n",
+    "body_path": "",
+    "image_urls": [
+      "https://nianbroken.github.io/Firework_Simulator/Image_Preview.png"
+    ],
+    "artifacts": [],
+    "privacy": "",
+    "source": {
+      "note": "碎念_Nian 的开源网页烟花，Apache-2.0",
+      "url": "https://github.com/NianBroken/Firework_Simulator"
+    },
+    "related": [],
+    "origin": "",
+    "origin_ref": "",
+    "demand_status": "",
+    "links_to": [],
+    "updated": "2026-12-30",
+    "published_at": "2026-12-30"
   }
 ]
